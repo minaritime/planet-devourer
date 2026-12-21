@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>그림 모음</title>
+<body style="margin:0;background:#050912"><canvas id="c"></canvas>
+<script type="module">
+import { CREATURES } from '../js/data/creatures.js';
+import { sprite } from '../js/draw/sprites.js';
+import { drawPlayer, drawCocoon, chainLength, CHAIN_NODES } from '../js/draw/player.js';
+const q = new URLSearchParams(location.search);
+const cv = document.getElementById('c'); cv.width = 1600; cv.height = 1500;
+const c = cv.getContext('2d'); c.font = '15px Malgun Gothic'; c.textAlign = 'center';
+if (q.get('view') === 'players') {
+  ['amoeba', 'flagellate', 'colony'].forEach((s, row) => {
+    for (let f = 0; f < 5; f++) {
+      const n = CHAIN_NODES, L = chainLength(f), chain = [];
+      for (let i = 0; i < n; i++) { const u = i / (n - 1); chain.push([-u * L * .55, Math.sin(u * 7) * .5 * u * (1 + f * .3)]); }
+      c.save(); c.translate(170 + f * 315 + (s === 'flagellate' ? 70 : 0), 230 + row * 470); const k = [85, 85, 80, 78, 66][f]; c.scale(k, k);
+      drawPlayer(c, s, f, { t: 1.3, ang: 0, speed: .3, mouth: .5, grow: .6, sub: [0, 1, 2, 1, 0][f], act: 0, chain, bits: [{ hue: 20, life: 1 }, { hue: 200, life: .7 }] });
+      c.restore();
+    }
+  });
+} else {
+  Object.keys(CREATURES).forEach((k, i) => {
+    const s = sprite(k, q.get('mode') || 'food', .3, { large: false });
+    const x = 90 + (i % 10) * 158, y = 90 + Math.floor(i / 10) * 195, w = Math.min(160, s.canvas.width * .62);
+    c.drawImage(s.canvas, x - w / 2, y - w / 2, w, w); c.fillStyle = '#9ab'; c.fillText(CREATURES[k].name, x, y + 98);
+  });
+}
+document.title = 'ready';
+</script>

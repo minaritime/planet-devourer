@@ -1,0 +1,46 @@
+import { REGIONS } from './data/regions.js';
+import { SPECIES_IDS } from './data/species.js';
+import { TIERS } from './data/balance.js';
+
+const KEY = 'planet-devourer-v1';
+
+const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+const count = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+
+/** 저장된 값은 믿지 않고 하나씩 확인해서 쓸 수 있는 것만 돌려준다 */
+export function readSlot(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!isInt(raw.region, 0, REGIONS.length - 1) || !isInt(raw.tier, 0, TIERS)) return null;
+  const s = raw.stats ?? {};
+  return {
+    region: raw.region,
+    tier: raw.tier,
+    growth: Number.isFinite(raw.growth) ? Math.min(0.99, Math.max(0, raw.growth)) : 0,
+    reached: isInt(raw.reached, 0, REGIONS.length - 1) ? Math.max(raw.reached, raw.region) : raw.region,
+    done: raw.done === true,
+    stats: { eaten: count(s.eaten), deaths: count(s.deaths), seconds: count(s.seconds), seen: Array.isArray(s.seen) ? s.seen.filter((x) => typeof x === 'string').slice(0, 200) : [] },
+  };
+}
+
+export function createStore(storage) {
+  let failed = false;
+  const read = () => {
+    try { return JSON.parse(storage.getItem(KEY)) ?? {}; } catch { return {}; }
+  };
+  const write = (data) => {
+    // 저장소를 막아 둔 브라우저에서도 게임은 계속되어야 한다. 대신 화면에서 알릴 수 있게 표시한다
+    try { storage.setItem(KEY, JSON.stringify(data)); failed = false; } catch { failed = true; }
+  };
+  return {
+    get failed() { return failed; },
+    slot: (id) => (SPECIES_IDS.includes(id) ? readSlot(read().slots?.[id]) : null),
+    saveSlot(id, snap) {
+      const data = read();
+      const prev = readSlot(data.slots?.[id]);
+      const reached = Math.max(prev?.reached ?? 0, snap.region);
+      write({ ...data, slots: { ...data.slots, [id]: { ...snap, reached, done: prev?.done === true || snap.done === true } } });
+    },
+    muted: () => read().muted === true,
+    setMuted(muted) { write({ ...read(), muted }); },
+  };
+}

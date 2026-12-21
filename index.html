@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'" />
+  <title>행성 포식자</title>
+  <meta name="description" content="심해의 미생물에서 은하를 삼키는 포식자까지 자라는 성장 게임" />
+  <meta name="theme-color" content="#01030b" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2304101c'/%3E%3Cpath d='M16 5a11 11 0 1 0 10 15l-9-4 9-5A11 11 0 0 0 16 5z' fill='%235cf2c8'/%3E%3Ccircle cx='15' cy='11' r='2' fill='%2304101c'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="game" aria-label="게임 화면"></canvas>
+
+  <main id="title" class="title">
+    <header>
+      <h1>행성 포식자</h1>
+      <a class="hub" href="https://minaritime.github.io/">메인화면</a>
+    </header>
+    <div class="species" id="species" role="group" aria-label="미생물"></div>
+  </main>
+
+  <section id="hud" class="hud" hidden>
+    <div class="growth">
+      <p class="place" id="place"></p>
+      <p class="size"><b id="sizeNum"></b><span id="sizeUnit"></span></p>
+      <div class="bar" id="bar"><i></i><i></i><i></i><i></i></div>
+      <ul class="hearts" id="hearts" aria-label="체력"></ul>
+    </div>
+    <div class="alert" id="alert" hidden><span>경보</span><i></i><i></i><i></i><i></i><i></i></div>
+    <button class="round pause-btn" id="pauseBtn" type="button" aria-label="일시정지"></button>
+    <button class="ability" id="abilityBtn" type="button"><span id="abilityName"></span><kbd>스페이스</kbd></button>
+  </section>
+
+  <div class="banner" id="banner" aria-live="polite"></div>
+  <p class="toast" id="toast" role="status"></p>
+
+  <dialog id="pause" class="panel">
+    <h2>일시정지</h2>
+    <button type="button" class="main" id="resume">계속하기</button>
+    <button type="button" id="mute"></button>
+    <button type="button" id="toTitle">미생물 고르기</button>
+    <a href="https://minaritime.github.io/">메인화면</a>
+  </dialog>
+
+  <dialog id="regions" class="panel wide">
+    <h2>지역 고르기</h2>
+    <ol id="regionList"></ol>
+    <button type="button" id="regionsClose">닫기</button>
+  </dialog>
+
+  <section id="ending" class="ending" hidden>
+    <p class="ending-name" id="endName"></p>
+    <p class="ending-line" id="endLine"></p>
+    <dl id="endStats"></dl>
+    <div class="row">
+      <button type="button" class="main" id="endTitle">미생물 고르기</button>
+      <a href="https://minaritime.github.io/">메인화면</a>
+    </div>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
