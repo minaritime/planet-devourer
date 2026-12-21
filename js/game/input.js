@@ -22,7 +22,10 @@ export function createInput(canvas, handlers) {
     if (KEYS[e.code]) { held.add(e.code); useKeys = true; if (handlers.playing()) e.preventDefault(); return; }
     if (e.repeat) return;
     if (e.code === 'Space' && handlers.playing()) { e.preventDefault(); handlers.ability(); }
-    if (e.code === 'Escape' || e.code === 'KeyP') handlers.pause();
+    if ((e.code === 'Escape' || e.code === 'KeyP') && handlers.playing()) {
+      e.preventDefault(); // 막지 않으면 같은 Esc 가 방금 연 일시정지 창을 곧바로 닫는다
+      handlers.pause();
+    }
     if (e.code === 'KeyM') handlers.mute();
   });
   window.addEventListener('keyup', (e) => held.delete(e.code));
