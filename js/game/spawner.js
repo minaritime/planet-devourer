@@ -7,6 +7,17 @@ import * as blocks from './blocks.js';
 let nextId = 1;
 const ON_GROUND = new Set(['ground', 'static', 'traffic', 'gunner', 'patrol', 'flee']);
 const ESCAPE_ALERT = 1;
+/** 포식자가 생길 때 나와 떨어져야 하는 거리(내 몸 기준) */
+const SPAWN_GAP = 10;
+
+/**
+ * 생성과 정리에 쓰는 화면 반폭. 지역에 들어갈 때나 탈피할 때 잠깐 확대(zoomKick)되는 것은 빼고 본다.
+ * 확대된 좁은 화면을 기준으로 잡으면 포식자가 내 바로 옆에 생긴다.
+ */
+const viewHalf = (g) => {
+  const zoom = g.cam.zoom / (g.zoomKick || 1);
+  return { hw: g.view.w / 2 / zoom, hh: g.view.h / 2 / zoom };
+};
 export const isGrounded = (def, g) => !g?.region.top && ON_GROUND.has(def.move);
 const DRIVES = new Set(['traffic', 'patrol', 'flee']);
 
@@ -84,8 +95,7 @@ function chooseTier(tier) {
 /** 화면 바로 밖의 자리. inside 면 처음 채울 때처럼 화면 안도 쓴다 */
 function spot(g, r, grounded, def, inside) {
   const { cam } = g;
-  const hw = g.view.w / 2 / cam.zoom;
-  const hh = g.view.h / 2 / cam.zoom;
+  const { hw, hh } = viewHalf(g);
   const pad = r * 2.6;
   const { region } = g;
   if (grounded) {
@@ -180,14 +190,27 @@ function spawnHazards(g) {
     if (def.move === 'strafe') {
       // 전투기는 화면에 들어오기 전에 경고가 보이도록 멀리서 출발한다
       const side = Math.random() < 0.5 ? -1 : 1;
-      at.x = g.cam.x + side * (g.view.w / 2 / g.cam.zoom + def.sp * g.refR() * JET_WARN_SEC + r * 2);
+      at.x = g.cam.x + side * (viewHalf(g).hw + def.sp * g.refR() * JET_WARN_SEC + r * 2);
     }
     const dir = at.x < g.player.x ? 1 : -1;
     const e = makeEntity(g, h.t, h.tier ?? 99, r, at.x, at.y, { hazard: h, dir, ang: dir > 0 ? 0 : Math.PI });
     if (g.region.top) { blocks.pushOut(e, r); e.lastSeen = { x: g.player.x, y: g.player.y }; e.searchT = 4; }
     if (g.region.mech === 'sewer') placeSewer(g, e);
+    // 하수구 배수관이나 턱으로 옮기다 내 가까이에 놓이면 이번에는 만들지 않는다
+    if (tooClose(g, e)) continue;
     g.ents.push(e);
   }
+}
+
+/** 포식자가 화면 안이나 내 바로 옆에 생기지 않게 한다 */
+function tooClose(g, e) {
+  if (e.def.move === 'strafe') return false;
+  const { hw, hh } = viewHalf(g);
+  const long = e.r * (1 + Math.max(e.def.ax ?? 0, e.def.ay ?? 0));
+  const p = g.player;
+  const near = Math.hypot(e.x - p.x, e.y - p.y) - long - p.r < SPAWN_GAP * g.refR();
+  const onScreen = Math.abs(e.x - g.cam.x) - long < hw && Math.abs(e.y - g.cam.y) - long < hh;
+  return near || onScreen;
 }
 
 /** 주인은 너무 멀어지면 화면 밖 가까운 곳으로 옮겨 늘 다시 만나게 한다 */
@@ -195,7 +218,7 @@ export function placeOwner(g, first = false) {
   const type = g.region.owner;
   const def = CREATURES[type];
   const r = tierRadius(TIERS) * 0.88;
-  const hw = g.view.w / 2 / g.cam.zoom;
+  const { hw } = viewHalf(g);
   const side = first ? 1 : Math.sign(g.player.vx) || 1;
   let x = g.player.x + side * (hw + r * (def.ext ?? 1.5) + (first ? r : 0));
   let y = clamp(g.player.y + rand(-0.3, 0.3) * g.view.h / g.cam.zoom, g.ceiling() + r, -r * 1.1);
@@ -214,8 +237,7 @@ export function placeOwner(g, first = false) {
 export const railHeight = () => tierRadius(TIERS) * 3.1;
 
 export function updateSpawns(g, dt) {
-  const hw = g.view.w / 2 / g.cam.zoom;
-  const hh = g.view.h / 2 / g.cam.zoom;
+  const { hw, hh } = viewHalf(g);
   const far = Math.hypot(hw, hh);
   g.ents = g.ents.filter((e) => {
     if (e.gone) return false;
