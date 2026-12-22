@@ -1,13 +1,15 @@
 <!doctype html><meta charset="utf-8"><title>그림 모음</title>
 <body style="margin:0;background:#050912"><canvas id="c"></canvas>
 <script type="module">
+// 주소 뒤에: ?mode=danger|locked  ?view=players  ?only=taxi,bus  ?top=1(위에서 본 그림)  ?big=1(크게)  ?bg=light
 import { CREATURES } from '../js/data/creatures.js';
-import { sprite } from '../js/draw/sprites.js';
-import { drawPlayer, drawCocoon, chainLength, CHAIN_NODES } from '../js/draw/player.js';
+import { sprite, hasArt } from '../js/draw/sprites.js';
+import { drawPlayer, chainLength, CHAIN_NODES } from '../js/draw/player.js';
 const q = new URLSearchParams(location.search);
-const cv = document.getElementById('c'); cv.width = 1600; cv.height = 1500;
-const c = cv.getContext('2d'); c.font = '15px Malgun Gothic'; c.textAlign = 'center';
+const cv = document.getElementById('c');
+const c = cv.getContext('2d');
 if (q.get('view') === 'players') {
+  cv.width = 1600; cv.height = 1500;
   ['amoeba', 'flagellate', 'colony'].forEach((s, row) => {
     for (let f = 0; f < 5; f++) {
       const n = CHAIN_NODES, L = chainLength(f), chain = [];
@@ -18,10 +20,23 @@ if (q.get('view') === 'players') {
     }
   });
 } else {
-  Object.keys(CREATURES).forEach((k, i) => {
-    const s = sprite(k, q.get('mode') || 'food', .3, { large: false });
-    const x = 90 + (i % 10) * 158, y = 90 + Math.floor(i / 10) * 195, w = Math.min(160, s.canvas.width * .62);
-    c.drawImage(s.canvas, x - w / 2, y - w / 2, w, w); c.fillStyle = '#9ab'; c.fillText(CREATURES[k].name, x, y + 98);
+  const top = q.get('top') === '1';
+  const big = q.get('big') === '1';
+  const only = q.get('only')?.split(',');
+  const keys = (only ?? Object.keys(CREATURES)).filter((k) => CREATURES[k] && hasArt(k, top));
+  const cell = big ? 400 : 158, row = big ? 440 : 195, cols = big ? 4 : 10;
+  cv.width = cols * cell + 20; cv.height = Math.ceil(keys.length / cols) * row + 40;
+  if (q.get('bg') === 'light') { c.fillStyle = '#5a6578'; c.fillRect(0, 0, cv.width, cv.height); }
+  c.font = `${big ? 20 : 15}px Malgun Gothic`; c.textAlign = 'center';
+  keys.forEach((k, i) => {
+    const s = sprite(k, q.get('mode') || 'food', .3, { large: big, top });
+    const x = cell / 2 + 10 + (i % cols) * cell, y = row / 2 - 10 + Math.floor(i / cols) * row, w = Math.min(cell - 4, s.canvas.width * (big ? 1 : .62));
+    c.drawImage(s.canvas, x - w / 2, y - w / 2, w, w);
+    if (!top && CREATURES[k].move !== 'swim') { // 옆에서 본 그림은 땅(sit) 위치를 선으로 보여 준다
+      const unit = w / 2 / s.half, gy = y + (CREATURES[k].sit ?? 0.9) * unit;
+      c.strokeStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.moveTo(x - w / 2, gy); c.lineTo(x + w / 2, gy); c.stroke();
+    }
+    c.fillStyle = '#9ab'; c.fillText(CREATURES[k].name, x, y + row / 2 - 4);
   });
 }
 document.title = 'ready';

@@ -4,7 +4,9 @@ import { REGIONS } from '../js/data/regions.js';
 import { CREATURES } from '../js/data/creatures.js';
 import { hasArt } from '../js/draw/sprites.js';
 import { formatSize } from '../js/util.js';
-import { openings, ROWS } from '../js/game/maze.js';
+import { findPath, insideBuilding, lineClear, CELL } from '../js/game/blocks.js';
+import { surfaceY, ledgesIn } from '../js/game/sewer.js';
+import { GRAVITY, JUMP_V } from '../js/game/walk.js';
 import { createStore, readSlot } from '../js/save.js';
 import { SPECIES, maxHp } from '../js/data/species.js';
 
@@ -14,7 +16,7 @@ test('모든 지역의 먹이와 주인은 정의와 그림이 있다', () => {
     assert.equal(r.tiers.length, 4);
     for (const t of [r.owner, ...r.tiers.flat().map((e) => e.t), ...r.hazards.map((h) => h.t)]) {
       assert.ok(CREATURES[t], t);
-      assert.ok(hasArt(t), t);
+      assert.ok(hasArt(t, !!r.top), `${r.id} ${t}`);
     }
   }
 });
@@ -35,24 +37,27 @@ test('크기 글자', () => {
   for (const [m, text] of cases) assert.equal(formatSize(m), text);
 });
 
-test('하수구 미로는 막힌 방 없이 이어진다', () => {
-  const W = 24;
-  const seen = new Set(['0,0']);
-  const queue = [[0, 0]];
-  while (queue.length) {
-    const [i, j] = queue.pop();
-    const here = openings(i, j);
-    const next = [
-      here.up && [i, j + 1], here.right && [i + 1, j],
-      j > 0 && openings(i, j - 1).up && [i, j - 1], openings(i - 1, j).right && [i - 1, j],
-    ].filter(Boolean);
-    for (const [a, b] of next) {
-      if (a < -W || a > W || b < 0 || b >= ROWS || seen.has(`${a},${b}`)) continue;
-      seen.add(`${a},${b}`);
-      queue.push([a, b]);
-    }
+test('뒷골목: 출발점은 길 위이고, 건물에 막힌 두 길 사이도 돌아서 갈 수 있다', () => {
+  assert.equal(insideBuilding(0, 0, 60), false);
+  let blocked = 0;
+  for (let i = 0; i < 12; i++) {
+    const x = (i + 0.5) * CELL;
+    if (lineClear(x, 0, x, CELL)) continue;
+    blocked += 1;
+    assert.ok(findPath(x, 0, x, CELL, 100), `${i}`);
   }
-  for (let i = -W + 8; i < W - 8; i++) for (let j = 0; j < ROWS; j++) assert.ok(seen.has(`${i},${j}`), `${i},${j}`);
+  assert.ok(blocked > 3);
+});
+
+test('하수구: 물에서 뛰어 낮은 턱에 오를 수 있고, 높은 턱은 두 번 뛰면 닿는다', () => {
+  const S = 30;
+  const rise = (JUMP_V ** 2) / (2 * GRAVITY) * S;
+  const surf = surfaceY(S);
+  for (const l of ledgesIn(-20000, 20000, S)) {
+    const h = surf - l.top;
+    assert.ok(h > 0, l.id);
+    assert.ok(h < (l.id.endsWith(':0') ? rise - S * 1.2 : rise * 2 - S * 1.2), l.id);
+  }
 });
 
 test('저장: 망가진 값은 버리고, 가 본 지역은 줄지 않는다', () => {

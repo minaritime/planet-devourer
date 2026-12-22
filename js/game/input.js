@@ -7,19 +7,30 @@ export function createInput(canvas, handlers) {
   const held = new Set();
   let pointer = null;
   let useKeys = false;
+  let jumpQueued = false;
+  let touchJump = null;
 
   canvas.addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY }; useKeys = false; });
   canvas.addEventListener('pointerdown', (e) => {
     pointer = { x: e.clientX, y: e.clientY };
     useKeys = false;
-    if (e.pointerType === 'mouse') handlers.ability();
+    // 마우스 왼쪽은 능력, 오른쪽은 점프. 손가락은 내 몸보다 위를 누르면 점프
+    if (e.pointerType === 'mouse' && e.button === 0) handlers.ability();
+    if (e.pointerType === 'mouse' && e.button === 2) jumpQueued = true;
+    if (e.pointerType !== 'mouse') touchJump = { x: e.clientX, y: e.clientY };
   });
   canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') pointer = null; });
   canvas.addEventListener('pointercancel', () => { pointer = null; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('keydown', (e) => {
-    if (KEYS[e.code]) { held.add(e.code); useKeys = true; if (handlers.playing()) e.preventDefault(); return; }
+    if (KEYS[e.code]) {
+      held.add(e.code);
+      useKeys = true;
+      if ((e.code === 'KeyW' || e.code === 'ArrowUp') && !e.repeat) jumpQueued = true;
+      if (handlers.playing()) e.preventDefault();
+      return;
+    }
     if (e.repeat) return;
     if (e.code === 'Space' && handlers.playing()) { e.preventDefault(); handlers.ability(); }
     if ((e.code === 'Escape' || e.code === 'KeyP') && handlers.playing()) {
@@ -32,7 +43,19 @@ export function createInput(canvas, handlers) {
   window.addEventListener('blur', () => { held.clear(); handlers.blur(); });
 
   return {
-    reset() { held.clear(); pointer = null; },
+    reset() { held.clear(); pointer = null; jumpQueued = false; touchJump = null; },
+    /** 점프를 눌렀는지(한 번 읽으면 지운다) */
+    jumpPressed(g) {
+      let jump = jumpQueued;
+      if (touchJump) {
+        const { cam, player, view } = g;
+        const py = (player.y - cam.y) * cam.zoom + view.h / 2;
+        if (touchJump.y < py - player.r * cam.zoom * 1.5) jump = true;
+      }
+      jumpQueued = false;
+      touchJump = null;
+      return jump;
+    },
     /** 가고 싶은 방향. 길이는 0~1 */
     direction(g) {
       if (useKeys) {

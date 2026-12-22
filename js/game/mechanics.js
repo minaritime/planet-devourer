@@ -1,21 +1,15 @@
 import { clamp, hash, rand } from '../util.js';
+import { litAt } from './blocks.js';
+import { surfaceY } from './sewer.js';
 
 /** 지역마다 움직임을 바꾸는 장치. 플레이어와 주변 생물에게 함께 작용한다 */
 const VENT_GAP = 1900;
 const BAND = 900;
-const LAMP_GAP = 1500;
 
 export const ventsNear = (x0, x1) => {
   const out = [];
   for (let i = Math.floor(x0 / VENT_GAP) - 1; i <= Math.ceil(x1 / VENT_GAP); i++) {
     out.push({ x: (i + 0.2 + hash(i, 1) * 0.6) * VENT_GAP, w: 170 + hash(i, 2) * 160, h: 2600 + hash(i, 3) * 2600, i });
-  }
-  return out;
-};
-export const lampsNear = (x0, x1) => {
-  const out = [];
-  for (let i = Math.floor(x0 / LAMP_GAP) - 1; i <= Math.ceil(x1 / LAMP_GAP); i++) {
-    if (hash(i, 5) < 0.78) out.push({ x: (i + 0.25 + hash(i, 6) * 0.5) * LAMP_GAP, h: 950 + hash(i, 7) * 350, half: 420 + hash(i, 8) * 130 });
   }
   return out;
 };
@@ -53,18 +47,16 @@ const MECH = {
     }
     if (!g.flood.on) return;
     const k = Math.sin((1 - g.flood.t / 4.2) * Math.PI) * g.flood.dir;
-    g.player.pushX += k * R * 7;
-    g.ents.forEach((e) => { e.pushX = k * R * 6; });
+    // 물살은 물속에만 분다
+    const surf = surfaceY(g.geoR);
+    if (g.player.y > surf) g.player.pushX += k * R * 7;
+    g.ents.forEach((e) => { if (e.y > surf && !e.owner && e.def.move !== 'eel') e.pushX = k * R * 6; });
     const hw = g.view.w / 2 / g.cam.zoom;
-    const hh = g.view.h / 2 / g.cam.zoom;
-    for (let i = 0; i < 3; i++) g.fx.mote(g.cam.x + rand(-hw, hw), g.cam.y + rand(-hh, hh), k * R * 16, 0, R * rand(0.05, 0.12), 165, 1.4);
+    for (let i = 0; i < 3; i++) g.fx.mote(g.cam.x + rand(-hw, hw), rand(surf, 0), k * R * 16, 0, R * rand(0.05, 0.12), 165, 1.4);
   },
   alley(g, dt) {
     const p = g.player;
-    const lit = lampsNear(p.x, p.x).some((l) => {
-      const up = -p.y;
-      return up < l.h && Math.abs(p.x - l.x) < l.half * (1 - up / l.h) * 0.9 + p.r * 0.2;
-    });
+    const lit = litAt(p.x, p.y);
     g.lit = clamp(g.lit + (lit ? dt : -dt * 0.8), 0, 1);
     if (g.lit >= 1) g.raiseAlert(dt * 0.55);
   },

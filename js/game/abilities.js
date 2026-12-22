@@ -1,7 +1,8 @@
 import { PLAYER_SPEED, TIER_SCALE } from '../data/balance.js';
 import { CLONE_BATCH, CLONE_MAX, CLONE_COST, CLONE_SIZE } from '../data/species.js';
 import { angleDiff, clamp, damp, rand, TAU } from '../util.js';
-import { pushOut } from './maze.js';
+import * as blocks from './blocks.js';
+import { walking, walkStep, swimInSewer } from './walk.js';
 import { distanceTo } from './entities.js';
 
 const DASH_SPEED = 30;
@@ -13,8 +14,8 @@ const BOUNCE = 12;
 /** 같은 상대를 연달아 겁주면 점점 덜 도망간다 */
 const SCARE_SEC = [3, 1.7, 0.8];
 const SCARE_FORGET = 10;
-const SUCK_RANGE = 12;
-const SUCK_HALF_ANGLE = 0.96;
+export const SUCK_RANGE = 12;
+export const SUCK_HALF_ANGLE = 0.96;
 const SUCK_PULL = 22;
 /** 흡입에 붙잡힌 못 먹는 상대가 느려지는 시간. 흡입하는 동안 계속 새로 걸린다 */
 const SUCK_HOLD_SEC = 0.25;
@@ -28,7 +29,15 @@ export function movePlayer(g, dt, input, R) {
   let speed = PLAYER_SPEED * g.spec.speed;
   if (g.spec.id === 'flagellate') speed *= 1 + Math.min(0.45, p.combo * 0.045);
   const dir = active ? input.direction(g) : { x: 0, y: 0 };
-  if (g.spec.id === 'flagellate' && p.act > 0) {
+  const jump = active && input.jumpPressed(g);
+  const dashing = g.spec.id === 'flagellate' && p.act > 0;
+  if (walking(g, p)) {
+    if (dashing) { p.vx = Math.cos(p.dashAng) * DASH_SPEED * R; p.vy = Math.sin(p.dashAng) * DASH_SPEED * R; }
+    walkStep(g, p, dir, speed, R, dt, jump, dashing);
+    if (dir.x || dir.y) p.ang += clamp(angleDiff(p.ang, Math.atan2(dir.y, dir.x)), -11 * dt, 11 * dt);
+    return;
+  }
+  if (dashing) {
     p.vx = Math.cos(p.dashAng) * DASH_SPEED * R;
     p.vy = Math.sin(p.dashAng) * DASH_SPEED * R;
   } else {
@@ -38,7 +47,8 @@ export function movePlayer(g, dt, input, R) {
   p.x += (p.vx + p.pushX) * dt;
   p.y += (p.vy + p.pushY) * dt;
   if (dir.x || dir.y) p.ang += clamp(angleDiff(p.ang, Math.atan2(dir.y, dir.x)), -11 * dt, 11 * dt);
-  if (g.region.maze) pushOut(p, Math.min(p.r, 400));
+  if (g.region.top) blocks.pushOut(p, p.r * 0.85);
+  else if (g.region.mech === 'sewer') swimInSewer(g, p, R, jump);
   else if (g.region.ground) {
     p.y = clamp(p.y, g.ceiling() + p.r, -p.r * 0.9);
   }
@@ -189,7 +199,7 @@ export function updateClones(g, dt, R) {
     c.vy = damp(c.vy, (dy / d) * v, 6, dt);
     c.x += c.vx * dt;
     c.y += c.vy * dt;
-    if (g.region.maze) pushOut(c, size);
+    if (g.region.top) blocks.pushOut(c, size);
     if (c.carry && playing && d < p.r + size) {
       g.deliver(c.carry);
       c.carry = null;

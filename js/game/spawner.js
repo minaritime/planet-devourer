@@ -1,11 +1,59 @@
 import { CREATURES } from '../data/creatures.js';
-import { TIERS, POPULATION, MAX_HUNTERS, tierRadius } from '../data/balance.js';
+import { TIERS, POPULATION, MAX_HUNTERS, PREDATOR_COUNT, JET_WARN_SEC, JET_GAP_SEC, tierRadius } from '../data/balance.js';
 import { TAU, rand, clamp } from '../util.js';
-import { cellCenter, pushOut } from './maze.js';
+import * as sewer from './sewer.js';
+import * as blocks from './blocks.js';
 
 let nextId = 1;
-const ON_GROUND = new Set(['ground', 'static', 'traffic', 'gunner', 'patrol']);
-export const isGrounded = (def) => ON_GROUND.has(def.move);
+const ON_GROUND = new Set(['ground', 'static', 'traffic', 'gunner', 'patrol', 'flee']);
+const ESCAPE_ALERT = 1;
+export const isGrounded = (def, g) => !g?.region.top && ON_GROUND.has(def.move);
+const DRIVES = new Set(['traffic', 'patrol', 'flee']);
+
+/** 하수구: 땅 동물과 왜가리는 가까운 턱 위에, 장어는 배수관에, 나머지는 물속에 놓는다 */
+function placeSewer(g, e) {
+  const S = g.geoR;
+  const move = e.def.move;
+  if (move === 'ledge' || move === 'heron') {
+    const l = sewer.nearestLedge(e.x, S);
+    if (!l) return;
+    const room = Math.min(e.r, (l.x1 - l.x0) / 2);
+    e.ledge = l.id;
+    e.x = clamp(e.x, l.x0 + room, l.x1 - room);
+    e.homeX = e.x;
+    e.y = l.top - (e.def.sit ?? 1) * e.r;
+    return;
+  }
+  if (move === 'eel') {
+    const pipes = sewer.pipesIn(e.x - 40 * S, e.x + 40 * S, S);
+    const pipe = pipes.reduce((a, b) => (Math.abs(b.x - e.x) < Math.abs(a.x - e.x) ? b : a), pipes[0]);
+    Object.assign(e, { pipe: pipe.i, x: pipe.x, y: pipe.y, mode: 'hide', modeT: 1.5 });
+    return;
+  }
+  const surf = sewer.surfaceY(S);
+  e.y = surf + rand(0.15, 0.85) * -surf;
+  sewer.keepInWater(e, S);
+}
+
+/** 탑뷰 뒷골목: 차는 차선 위에, 물건은 건물 벽에 붙여, 나머지는 길 위에 놓는다 */
+function placeTop(e) {
+  if (DRIVES.has(e.def.move)) {
+    const { axis, line } = blocks.nearestLane(e.x, e.y);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    if (axis === 'x') e.y = line + blocks.laneOffset(axis, dir); else e.x = line + blocks.laneOffset(axis, dir);
+    e.lane = { axis, line, dir };
+    e.ang = axis === 'x' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    return;
+  }
+  if (e.def.move === 'static' && !blocks.insideBuilding(e.x, e.y)) {
+    // 길 한가운데보다 벽 가까이(인도)에 둔다
+    const { axis, line } = blocks.nearestLane(e.x, e.y);
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const edge = line + side * (blocks.STREET / 2 - e.r * 1.1);
+    if (axis === 'x') e.y = edge; else e.x = edge;
+  }
+  blocks.pushOut(e, e.r);
+}
 
 export function makeEntity(g, type, tier, r, x, y, extra = {}) {
   const def = CREATURES[type];
@@ -57,12 +105,6 @@ function spot(g, r, grounded, def, inside) {
     x = cam.x + rand(-1.1, 1.1) * hw;
     y = cam.y + (Math.random() < 0.5 ? -1 : 1) * (hh + pad + rand(0, hh * 0.25));
   }
-  if (region.maze) {
-    const c = cellCenter(x, y);
-    const at = { x: c.x + rand(-250, 250), y: c.y + rand(-250, 250) };
-    pushOut(at, r);
-    return at;
-  }
   if (region.ground) {
     const top = g.ceiling() + r;
     y = clamp(y, top, -r * 1.2);
@@ -73,8 +115,10 @@ function spot(g, r, grounded, def, inside) {
 function place(g, entry, tier, inside) {
   const def = CREATURES[entry.t];
   const base = tierRadius(tier);
-  const n = def.group && tier <= g.tier ? def.group : 1;
-  const grounded = isGrounded(def);
+  // 지역마다 무리 수를 따로 줄 수 있다(뒷골목 사람은 혼자 다닌다)
+  const group = entry.group ?? def.group;
+  const n = group && tier <= g.tier ? group : 1;
+  const grounded = isGrounded(def, g);
   const seed = rand(0, 100);
   const at = spot(g, base * entry.s, grounded, def, inside);
   if (inside && Math.hypot(at.x - g.player.x, at.y - g.player.y) < g.player.r * 7) return;
@@ -86,7 +130,8 @@ function place(g, entry, tier, inside) {
     const e = makeEntity(g, entry.t, tier, r, x, y, { school: seed });
     if (!grounded) e.ang = heading;
     if (def.move === 'traffic') { e.dir = x > g.player.x === (Math.random() < 0.6) ? -1 : 1; e.ang = e.dir > 0 ? 0 : Math.PI; }
-    if (g.region.maze) pushOut(e, r);
+    if (g.region.top) placeTop(e);
+    if (g.region.mech === 'sewer') placeSewer(g, e);
     g.ents.push(e);
   }
 }
@@ -114,19 +159,34 @@ function isCrowded(g, entry, tier) {
   return big > 9 && Math.random() < entry.s;
 }
 
+/** 끝까지 못 먹는 포식자(tier 없음)는 내 단계에 따라 늘어난다. max 로 더 줄일 수 있다 */
+const hazardMax = (g, h) => (h.tier === undefined ? Math.min(h.max ?? Infinity, PREDATOR_COUNT[Math.min(g.tier, PREDATOR_COUNT.length - 1)]) : h.max);
+
 function spawnHazards(g) {
   for (const h of g.region.hazards) {
-    if (g.tier < h.from || (h.alert && g.alert < h.alert)) continue;
+    if (g.tier < (h.from ?? 0) || (h.alert && g.alert < h.alert)) continue;
     if (h.tier !== undefined && g.tier > h.tier + 1) continue;
     const now = g.ents.filter((e) => e.hazard === h).length;
-    if (now >= h.max) continue;
+    if (now >= hazardMax(g, h)) continue;
     const def = CREATURES[h.t];
-    // follow: 내가 커져도 계속 위협이 되도록 지금 단계에 맞춰 커진다
-    const r = tierRadius(h.follow ? g.tier + h.at : h.at) * 0.86;
-    const at = spot(g, r, isGrounded(def), def, false);
+    // 전투기는 한꺼번에 몰려오지 않게 사이를 둔다
+    if (def.move === 'strafe') {
+      if (g.strafeT > 0) continue;
+      g.strafeT = JET_GAP_SEC + Math.random() * JET_GAP_SEC;
+    }
+    const r = tierRadius(h.at) * 0.86;
+    const at = spot(g, r, isGrounded(def, g), def, false);
     if (def.move === 'pass') at.y = Math.max(g.ceiling() + r * 2, at.y);
+    if (def.move === 'strafe') {
+      // 전투기는 화면에 들어오기 전에 경고가 보이도록 멀리서 출발한다
+      const side = Math.random() < 0.5 ? -1 : 1;
+      at.x = g.cam.x + side * (g.view.w / 2 / g.cam.zoom + def.sp * g.refR() * JET_WARN_SEC + r * 2);
+    }
     const dir = at.x < g.player.x ? 1 : -1;
-    g.ents.push(makeEntity(g, h.t, h.tier ?? 99, r, at.x, at.y, { hazard: h, dir, ang: dir > 0 ? 0 : Math.PI }));
+    const e = makeEntity(g, h.t, h.tier ?? 99, r, at.x, at.y, { hazard: h, dir, ang: dir > 0 ? 0 : Math.PI });
+    if (g.region.top) { blocks.pushOut(e, r); e.lastSeen = { x: g.player.x, y: g.player.y }; e.searchT = 4; }
+    if (g.region.mech === 'sewer') placeSewer(g, e);
+    g.ents.push(e);
   }
 }
 
@@ -139,16 +199,17 @@ export function placeOwner(g, first = false) {
   const side = first ? 1 : Math.sign(g.player.vx) || 1;
   let x = g.player.x + side * (hw + r * (def.ext ?? 1.5) + (first ? r : 0));
   let y = clamp(g.player.y + rand(-0.3, 0.3) * g.view.h / g.cam.zoom, g.ceiling() + r, -r * 1.1);
-  if (!g.region.ground && !g.region.maze) y = g.player.y + rand(-0.4, 0.4) * g.view.h / g.cam.zoom;
-  if (isGrounded(def)) y = -(def.sit ?? 1) * r;
+  if (!g.region.ground) y = g.player.y + rand(-0.4, 0.4) * g.view.h / g.cam.zoom;
+  if (isGrounded(def, g)) y = -(def.sit ?? 1) * r;
   if (def.move === 'rail') y = -railHeight();
-  if (g.region.maze) { const c = cellCenter(x, y); x = c.x; y = c.y; }
   if (!g.owner) {
     g.owner = makeEntity(g, type, TIERS, r, x, y, { owner: true, dir: -side, ang: side > 0 ? Math.PI : 0 });
     g.ents.push(g.owner);
   } else {
-    Object.assign(g.owner, { x, y, dir: -side, vx: 0, vy: 0 });
+    Object.assign(g.owner, { x, y, dir: -side, vx: 0, vy: 0, lane: null });
   }
+  if (g.region.top) placeTop(g.owner);
+  if (g.region.mech === 'sewer') placeSewer(g, g.owner);
 }
 export const railHeight = () => tierRadius(TIERS) * 3.1;
 
@@ -162,10 +223,16 @@ export function updateSpawns(g, dt) {
     const dx = Math.abs(e.x - g.cam.x) - e.r * 2.6;
     const dy = Math.abs(e.y - g.cam.y) - e.r * 2.6;
     const tooSmall = g.tier - e.tier > 2 && !e.hazard;
-    return dx < hw * 1.75 && dy < hh * 2 && !(tooSmall && (dx > hw || dy > hh));
+    // 화면 쪽으로 날아오는 전투기는 멀리 있어도 남긴다(경고를 먼저 보여 준다)
+    const incoming = e.def.move === 'strafe' && Math.sign(g.cam.x - e.x) === e.dir;
+    const keep = incoming || (dx < hw * 1.75 && dy < hh * 2 && !(tooSmall && (dx > hw || dy > hh)));
+    // 나를 보고 달아난 경찰차를 놓치면 신고가 들어가 경보가 오른다
+    if (!keep && e.fled && g.phase === 'play') g.raiseAlert(ESCAPE_ALERT);
+    return keep;
   });
   if (g.owner && Math.hypot(g.owner.x - g.player.x, g.owner.y - g.player.y) > far * 2.1 + g.owner.r * 3) placeOwner(g);
   g.spawnT -= dt;
+  g.strafeT = (g.strafeT ?? 0) - dt;
   if (g.spawnT > 0) return;
   g.spawnT = 0.09;
   if (g.ents.length < POPULATION) spawnOne(g, false);

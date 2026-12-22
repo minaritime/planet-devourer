@@ -1,0 +1,36 @@
+/**
+ * 먹이와 위협의 정의. 그림을 그리는 사람은 모양 값(ext, ax, ay, sit)만 고친다.
+ * hue: 색, move: 움직임, sp: 빠르기(초당 내 반지름의 몇 배), bite: 닿으면 다친다,
+ * sit: 땅에서 몸 중심까지(옆에서 본 그림에서 가장 아래 점의 y), ax/ay: 가로/세로로 긴 몸의 절반 길이(몸 반지름에 더해짐),
+ * ext: 그림이 차지하는 절반 크기, group: 무리 수, flee: 도망, gun: 쏘는 무기, person: 경보가 크게 오르는 먹이,
+ * hunts: 자기보다 작은 먹이와 분체를 사냥하는 포식자
+ */
+export const CITY = {
+  crowd: { name: '사람들', hue: 48, move: 'ground', sp: 1.6, flee: true, sit: 0.7, ax: 0.6, person: true, ext: 1.9 },
+  house: { name: '집', hue: 20, move: 'static', sit: 1.15, ay: 0.2, ext: 1.6 },
+  shop: { name: '상가', hue: 265, move: 'static', sit: 1.25, ay: 0.3, ext: 1.75 },
+  heli: { name: '헬기', hue: 172, move: 'fly', sp: 2.2, ext: 2.1 },
+  plane: { name: '여객기', hue: 200, move: 'fly', sp: 4, bite: true, ax: 0.8, ext: 2.4 },
+  apartment: { name: '아파트', hue: 210, move: 'static', sit: 1.75, ax: 0.1, ay: 0.85, ext: 2.1 },
+  building: { name: '빌딩', hue: 188, move: 'static', sit: 1.8, ay: 1, ext: 2.2 },
+  skyscraper: { name: '고층 빌딩', hue: 250, move: 'static', sit: 2.3, ay: 1.4, ext: 2.7 },
+  stadium: { name: '경기장', hue: 140, move: 'static', sit: 0.7, ax: 0.8, ext: 2.1 },
+  gunship: { name: '공격 헬기', hue: 80, move: 'hover', sp: 3.2, ax: 0.6, ext: 2.4, bite: true, gun: { every: 2.2, speed: 9, range: 18 } },
+  jet: { name: '전투기', hue: 205, move: 'strafe', sp: 18, ax: 0.5, ext: 2.3, gun: { every: 1.4, speed: 17, range: 26, aim: 0.5, missile: true } },
+  tower: { name: '가장 높은 탑', hue: 200, move: 'static', anim: true, sit: 2.6, ay: 1.7, ext: 3 },
+  church: { name: '교회', hue: 45, move: 'static', sit: 1.4, ay: 0.6, ext: 2.1 },
+  store: { name: '편의점', hue: 150, move: 'static', sit: 0.9, ax: 0.3, ext: 1.7 },
+  firestation: { name: '소방서', hue: 5, move: 'static', sit: 1, ax: 0.4, ext: 2 },
+  school: { name: '학교', hue: 30, move: 'static', sit: 1, ax: 0.7, ext: 2.1 },
+  hospital: { name: '병원', hue: 195, move: 'static', sit: 1.5, ay: 0.7, ext: 2.1 },
+  mart: { name: '마트', hue: 100, move: 'static', sit: 0.9, ax: 0.7, ext: 2.1 },
+  subway: { name: '지하철 열차', hue: 175, move: 'traffic', sp: 5.4, bite: true, sit: 0.5, ax: 1.6, ext: 3 },
+  dept: { name: '백화점', hue: 330, move: 'static', sit: 1.4, ax: 0.4, ay: 0.5, ext: 2.2 },
+  hotel: { name: '호텔', hue: 270, move: 'static', sit: 2, ay: 1.1, ext: 2.4 },
+  factory: { name: '공장', hue: 20, move: 'static', anim: true, sit: 1, ax: 0.6, ext: 2.4 },
+  warehouse: { name: '물류창고', hue: 210, move: 'static', sit: 0.8, ax: 0.9, ext: 2.3 },
+  txtower: { name: '방송 송신탑', hue: 355, move: 'static', anim: true, sit: 2.6, ay: 1.7, ext: 3 },
+  mall: { name: '대형 쇼핑몰', hue: 300, move: 'static', anim: true, sit: 1, ax: 0.9, ext: 2.4 },
+  bridge: { name: '대교', hue: 190, move: 'static', sit: 0.8, ax: 1.2, ext: 2.6 },
+  terminal: { name: '공항 터미널', hue: 210, move: 'static', anim: true, sit: 0.8, ax: 1, ext: 2.5 },
+};

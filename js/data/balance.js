@@ -18,8 +18,16 @@ export const HURT_SAFE_SEC = 1;
 export const TIER_UP_HEAL = 0.5;
 /** 유도 미사일에 맞으면 잃는 체력. 보통 총알은 1 */
 export const MISSILE_DMG = 3;
+/** 포탄이 터진 범위 안에 있으면 잃는 체력 */
+export const SHELL_DMG = 2;
 /** 먹이를 이만큼 먹을 때마다 체력 하나 회복 */
 export const HEAL_EVERY = 9;
 export const POPULATION = 52;
 export const MAX_HUNTERS = 5;
+/** 끝까지 못 먹는 포식자의 수: 내 단계 0, 1, 2 이상 */
+export const PREDATOR_COUNT = [1, 2, 3];
+/** 전투기가 화면에 들어오기 몇 초 전부터 경고를 보이는지 */
+export const JET_WARN_SEC = 1.5;
+/** 전투기가 연달아 들어올 때 최소 간격(초). 실제 간격은 이것의 1~2배 */
+export const JET_GAP_SEC = 2.5;
 export const tierRadius = (tier) => BASE_R * TIER_SCALE ** tier;

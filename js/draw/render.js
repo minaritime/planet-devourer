@@ -1,13 +1,16 @@
 import { TAU, clamp, rand, smooth } from '../util.js';
 import { hsl } from './pen.js';
-import { sprite } from './sprites.js';
+import { sprite, hasArt } from './sprites.js';
 import { drawPlayer, drawMini, drawCocoon } from './player.js';
-import { drawBackdrop, drawGround, brickPattern } from './background.js';
-import { ventsNear, lampsNear, currentAt } from '../game/mechanics.js';
-import { wallsIn } from '../game/maze.js';
+import { drawBackdrop, drawGround } from './background.js';
+import { ventsNear, currentAt } from '../game/mechanics.js';
 import { railHeight } from '../game/spawner.js';
 import { facesDir } from '../game/entities.js';
 import { CLONE_SIZE } from '../data/species.js';
+import { SUCK_RANGE, SUCK_HALF_ANGLE } from '../game/abilities.js';
+import { drawAims, drawJetWarnings } from './overlays.js';
+import { drawSewerBack, drawSewerWater } from './sewerWorld.js';
+import { drawTopGround, drawTopNight, drawTopLights, drawCopViews, drawLitRing } from './topdown.js';
 
 const LARGE_ON_SCREEN = 78;
 const glows = new Map();
@@ -30,16 +33,20 @@ function glow(hue) {
 
 const modeOf = (g, e) => {
   if (g.canEat(e)) return 'food';
-  return e.def.bite ? 'danger' : 'locked';
+  return e.def.bite || e.hazard ? 'danger' : 'locked';
 };
 
 function drawEntity(c, g, e, extra = {}) {
   const px = e.r * g.cam.zoom;
-  const s = sprite(e.type, extra.mode ?? modeOf(g, e), e.phase, { large: px > LARGE_ON_SCREEN, variant: e.variant });
+  const s = sprite(e.type, extra.mode ?? modeOf(g, e), e.phase, { large: px > LARGE_ON_SCREEN, variant: e.variant, top: !!e.top && hasArt(e.type, true) });
   const half = s.half * e.r;
   c.save();
   c.translate(e.x, e.y);
-  if (facesDir(e) || e.def.move === 'static' || e.def.move === 'pass') {
+  if (e.top) {
+    // 위에서 본 그림은 앞이 +x. 움직이는 것은 가는 쪽으로 돌리고, 서 있는 물건은 그대로 둔다
+    if (e.def.move !== 'static') c.rotate(e.ang);
+    if (e.down > 0) c.rotate(Math.PI / 2);
+  } else if (facesDir(e) || e.def.move === 'static' || e.def.move === 'pass') {
     if (e.dir < 0 && e.def.move !== 'static') c.scale(-1, 1);
     if (e.def.move === 'fly' || e.def.move === 'hover') c.rotate(clamp(Math.abs(e.vx) / (g.refR() * 14), 0, 0.25));
   } else if (['planet', 'drift', 'fixed', 'float'].includes(e.def.move)) {
@@ -51,8 +58,10 @@ function drawEntity(c, g, e, extra = {}) {
     if (Math.cos(e.ang) < 0) c.scale(1, -1);
   }
   if (extra.spin) c.rotate(extra.spin);
-  if (e.scare > 0) c.translate(rand(-1, 1) * e.r * 0.04, rand(-1, 1) * e.r * 0.04);
-  c.globalAlpha = extra.alpha ?? Math.min(1, e.age * 3);
+  // 겁먹었거나 덮치기 직전이면 몸을 떤다
+  if (e.scare > 0 || e.mode === 'windup') c.translate(rand(-1, 1) * e.r * 0.04, rand(-1, 1) * e.r * 0.04);
+  // 배수관에 숨은 장어는 흐릿하게 보인다
+  c.globalAlpha = (extra.alpha ?? Math.min(1, e.age * 3)) * (e.mode === 'hide' ? 0.4 : 1);
   c.drawImage(s.canvas, -half, -half, half * 2, half * 2);
   c.restore();
 }
@@ -96,18 +105,6 @@ function worldBack(c, g) {
     for (let i = 0; i <= 60; i++) { const x = x0 + (i / 60) * hw * 2; c.lineTo(x, y + Math.sin(x * 0.01 + g.time * 2) * 9 * thin); }
     c.stroke();
   }
-  if (region.mech === 'alley') {
-    for (const l of lampsNear(x0, x1)) {
-      const hot = g.lit > 0.05 && Math.abs(g.player.x - l.x) < l.half;
-      const grad = c.createLinearGradient(0, -l.h, 0, 0);
-      grad.addColorStop(0, hot ? 'hsl(10 100% 70% / .55)' : 'hsl(48 100% 76% / .42)'); grad.addColorStop(1, hot ? 'hsl(10 100% 60% / .16)' : 'hsl(48 100% 70% / .1)');
-      c.fillStyle = grad;
-      c.beginPath(); c.moveTo(l.x - 14, -l.h); c.lineTo(l.x + 14, -l.h); c.lineTo(l.x + l.half, 0); c.lineTo(l.x - l.half, 0); c.fill();
-      c.strokeStyle = '#4b3f6e'; c.lineWidth = 13; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(l.x + 90, 0); c.lineTo(l.x + 90, -l.h - 20); c.quadraticCurveTo(l.x + 80, -l.h - 60, l.x, -l.h - 8); c.stroke();
-      c.fillStyle = '#fff3c4'; c.beginPath(); c.ellipse(l.x, -l.h, 34, 13, 0, 0, TAU); c.fill();
-    }
-  }
   if (region.mech === 'road') {
     const y = -railHeight() + 178;
     c.fillStyle = '#2b1d42'; c.fillRect(x0, y, hw * 2, 58);
@@ -119,23 +116,6 @@ function worldBack(c, g) {
       c.fillRect(i * 1100 - 120, y + 50, 240, 40);
     }
   }
-}
-
-function drawWalls(c, g) {
-  const { cam, view } = g;
-  const hw = view.w / 2 / cam.zoom;
-  const hh = view.h / 2 / cam.zoom;
-  const walls = wallsIn(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh);
-  walls.push([cam.x - hw - 10, 0, hw * 2 + 20, hh * 2 + 100], [cam.x - hw - 10, -7000 - hh * 2, hw * 2 + 20, hh * 2 + 75]);
-  c.lineWidth = 9;
-  c.strokeStyle = 'hsl(162 70% 46% / .55)';
-  c.beginPath();
-  walls.forEach(([x, y, w, h]) => c.rect(x, y, w, h));
-  c.stroke();
-  c.fillStyle = brickPattern(c);
-  c.beginPath();
-  walls.forEach(([x, y, w, h]) => c.rect(x, y, w, h));
-  c.fill();
 }
 
 function drawParticles(c, g) {
@@ -195,11 +175,11 @@ function drawHero(c, g) {
     c.save();
     c.translate(p.x, p.y);
     c.rotate(p.ang);
-    const reach = g.refR() * 9;
+    const reach = g.refR() * SUCK_RANGE;
     const cone = c.createRadialGradient(0, 0, p.r, 0, 0, reach);
     cone.addColorStop(0, hsl(g.spec.hue, 100, 70, 0.32)); cone.addColorStop(1, hsl(g.spec.hue, 100, 60, 0));
     c.fillStyle = cone;
-    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, reach, -0.7, 0.7); c.fill();
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, reach, -SUCK_HALF_ANGLE, SUCK_HALF_ANGLE); c.fill();
     c.restore();
   }
 }
@@ -254,22 +234,25 @@ export function render(c, g, dpr) {
   const { w, h } = g.view;
   const { cam } = g;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawBackdrop(c, g);
+  const top = g.region.top;
+  if (!top) drawBackdrop(c, g);
 
   const jolt = g.shake * 9;
-  c.save();
-  c.translate(w / 2 + rand(-1, 1) * jolt, h / 2 + rand(-1, 1) * jolt);
-  c.scale(cam.zoom, cam.zoom);
-  c.translate(-cam.x, -cam.y);
-  worldBack(c, g);
-  if (g.region.maze) drawWalls(c, g);
+  const sx = rand(-1, 1) * jolt;
+  const sy = rand(-1, 1) * jolt;
+  const toWorld = () => {
+    c.save();
+    c.translate(w / 2 + sx, h / 2 + sy);
+    c.scale(cam.zoom, cam.zoom);
+    c.translate(-cam.x, -cam.y);
+  };
+  toWorld();
+  if (top) drawTopGround(c, g); else worldBack(c, g);
+  if (g.region.mech === 'sewer') drawSewerBack(c, g);
   c.restore();
   if (g.region.ground) drawGround(c, g);
 
-  c.save();
-  c.translate(w / 2 + rand(-1, 1) * jolt, h / 2 + rand(-1, 1) * jolt);
-  c.scale(cam.zoom, cam.zoom);
-  c.translate(-cam.x, -cam.y);
+  toWorld();
   const hw = w / 2 / cam.zoom;
   const hh = h / 2 / cam.zoom;
   // 큰 것을 먼저 그려 작은 먹이가 가려지지 않게 한다
@@ -281,7 +264,18 @@ export function render(c, g, dpr) {
     c.beginPath(); c.arc(g.owner.x, g.owner.y, g.owner.r * (1.7 + 0.08 * Math.sin(g.time * 5)), 0, TAU); c.stroke();
   }
   if (g.phase === 'swallow') drawEntity(c, g, g.swallowed, { mode: 'food', alpha: 1, spin: g.swallowed.spin });
+  if (g.region.mech === 'sewer') drawSewerWater(c, g);
   drawParticles(c, g);
+  if (top) {
+    // 밤 어둠은 먹이까지 덮고, 나와 빛과 경찰 시야는 그 위에 그린다
+    c.restore();
+    drawTopNight(c, g);
+    toWorld();
+    drawTopLights(c, g);
+    drawCopViews(c, g);
+    drawLitRing(c, g);
+  }
+  drawAims(c, g);
   for (const k of g.clones) {
     const ang = Math.atan2(k.vy, k.vx);
     c.save(); c.translate(k.x, k.y); const s = g.refR() * CLONE_SIZE; c.scale(s, s);
@@ -299,6 +293,7 @@ export function render(c, g, dpr) {
   if (g.region.mech === 'vent') drawDarkness(c, g);
   drawLabels(c, g);
   drawOwnerArrow(c, g);
+  drawJetWarnings(c, g);
   if (g.phase === 'cocoon' && g.bigChange) whiten(c, w, h, smooth((g.phaseT - 1.9) / 0.5));
   if (g.phase === 'cocoon' && !g.bigChange) whiten(c, w, h, smooth((g.phaseT - 0.7) / 0.5));
   if (g.phase === 'reveal') whiten(c, w, h, 1 - smooth(g.phaseT / 0.9));

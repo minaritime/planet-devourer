@@ -1,64 +1,8 @@
-/**
- * hue: 색, move: 움직임, sp: 빠르기(초당 내 반지름의 몇 배), bite: 닿으면 다친다,
- * sit: 땅에서 몸 중심까지, ax/ay: 가로/세로로 긴 몸의 절반 길이, ext: 그림이 차지하는 절반 크기,
- * group: 무리 수, flee: 도망, gun: 쏘는 무기, person: 경보가 크게 오르는 먹이,
- * hunts: 자기보다 작은 먹이와 분체를 사냥하는 포식자
- */
-export const CREATURES = {
-  // 심해
-  detritus: { name: '유기물', hue: 36, move: 'drift', sp: 0.35, group: 3 },
-  bacteria: { name: '세균', hue: 105, move: 'swim', sp: 1.3, group: 3 },
-  ciliate: { name: '섬모충', hue: 196, move: 'swim', sp: 3, bite: true },
-  copepod: { name: '동물 플랑크톤', hue: 24, move: 'swim', sp: 3.2, bite: true, ext: 2 },
-  amphipod: { name: '옆새우', hue: 330, move: 'swim', sp: 3.4, bite: true, ext: 1.9 },
-  jelly: { name: '작은 해파리', hue: 212, move: 'float', sp: 1.4, bite: true, ext: 2.3 },
-  shrimp: { name: '심해 새우', hue: 12, move: 'swim', sp: 2.2, bite: true, ext: 2.4 },
-  angler: { name: '아귀', hue: 225, move: 'swim', sp: 2.8, bite: true, hunts: true, ext: 1.9 },
-  // 바다
-  fry: { name: '새끼 물고기', hue: 50, move: 'school', sp: 2.6, group: 7, flee: true },
-  anchovy: { name: '멸치', hue: 205, move: 'school', sp: 3.2, bite: true, group: 4, ax: 0.5 },
-  crab: { name: '작은 게', hue: 10, move: 'ground', sp: 1.6, bite: true, sit: 0.62, ext: 1.8 },
-  jack: { name: '전갱이', hue: 165, move: 'swim', sp: 3.6, bite: true, ax: 0.3, ext: 1.9 },
-  mackerel: { name: '고등어', hue: 220, move: 'swim', sp: 4, bite: true, ax: 0.5, ext: 2.1 },
-  squid: { name: '오징어', hue: 345, move: 'swim', sp: 3.4, bite: true, ax: 0.5, ext: 2.4 },
-  octopus: { name: '문어', hue: 355, move: 'swim', sp: 2, bite: true, ext: 2.2 },
-  shark: { name: '상어', hue: 210, move: 'swim', sp: 3.6, bite: true, hunts: true, ax: 1, ext: 2.6 },
-  whale: { name: '고래', hue: 215, move: 'pass', sp: 2, bite: true, ax: 1.3, ext: 3 },
-  // 하수구
-  roach: { name: '바퀴벌레', hue: 25, move: 'swim', sp: 2.8, group: 3, flee: true },
-  rat: { name: '쥐', hue: 300, move: 'swim', sp: 2.6, flee: true, group: 2, ext: 2.1 },
-  turtle: { name: '버려진 거북', hue: 95, move: 'swim', sp: 2.2, bite: true, ext: 1.8 },
-  snake: { name: '뱀', hue: 70, move: 'swim', sp: 3.4, bite: true, ax: 0.9, ext: 2.3 },
-  worker: { name: '작업자', hue: 38, move: 'swim', sp: 2.6, bite: true, upright: true, ext: 2.6, person: true, ay: 0.5 },
-  croc: { name: '하수구 악어', hue: 120, move: 'swim', sp: 2.2, bite: true, ax: 0.8, ext: 2.6 },
-  // 뒷골목, 도로
-  cat: { name: '고양이', hue: 28, move: 'ground', sp: 3, flee: true, sit: 0.8, ext: 1.7 },
-  bin: { name: '쓰레기통', hue: 150, move: 'static', sit: 1, ext: 1.5 },
-  person: { name: '사람', hue: 48, move: 'ground', sp: 2.6, flee: true, sit: 1.15, ay: 0.5, group: 3, person: true, variants: 4 },
-  moto: { name: '오토바이', hue: 190, move: 'ground', sp: 4.4, bite: true, sit: 0.85, ext: 1.8 },
-  stall: { name: '포장마차', hue: 18, move: 'static', sit: 1, ext: 1.7 },
-  parked: { name: '승용차', hue: 215, move: 'static', sit: 0.52, ax: 0.6, ext: 1.9 },
-  police: { name: '경찰차', hue: 222, move: 'gunner', sp: 3.8, bite: true, sit: 0.52, ax: 0.6, ext: 1.9, gun: { every: 1.7, speed: 9, range: 15 } },
-  garbage: { name: '쓰레기차', hue: 140, move: 'patrol', sp: 2.6, bite: true, sit: 0.9, ax: 0.7, ext: 2.1 },
-  car: { name: '달리는 승용차', hue: 205, move: 'traffic', sp: 5, sit: 0.52, ax: 0.6, ext: 1.9, variants: 4 },
-  bus: { name: '버스', hue: 130, move: 'traffic', sp: 4.4, bite: true, sit: 0.82, ax: 1, ext: 2.4 },
-  truck: { name: '대형 트럭', hue: 30, move: 'traffic', sp: 4.6, bite: true, sit: 0.9, ax: 1.2, ext: 2.6 },
-  overpass: { name: '육교', hue: 180, move: 'static', sit: 1, ax: 0.8, ext: 2.2 },
-  gas: { name: '주유소', hue: 355, move: 'static', sit: 1, ax: 0.5, ext: 2 },
-  armored: { name: '장갑차', hue: 85, move: 'gunner', sp: 3, bite: true, sit: 0.62, ax: 0.4, ext: 1.8, gun: { every: 2, speed: 10, range: 18 } },
-  train: { name: '고가 열차', hue: 195, move: 'rail', sp: 5.4, bite: true, ax: 1.9, ext: 3.2 },
-  // 도시
-  crowd: { name: '사람들', hue: 48, move: 'ground', sp: 1.6, flee: true, sit: 0.7, ax: 0.6, person: true, ext: 1.9 },
-  house: { name: '집', hue: 20, move: 'static', sit: 0.95 },
-  shop: { name: '상가', hue: 265, move: 'static', sit: 1 },
-  heli: { name: '헬기', hue: 172, move: 'fly', sp: 2.2, ext: 2.1 },
-  plane: { name: '여객기', hue: 200, move: 'fly', sp: 4, bite: true, ax: 0.8, ext: 2.4 },
-  apartment: { name: '아파트', hue: 210, move: 'static', sit: 1.5, ay: 0.7, ext: 1.9 },
-  building: { name: '빌딩', hue: 188, move: 'static', sit: 1.8, ay: 1, ext: 2.2 },
-  skyscraper: { name: '고층 빌딩', hue: 250, move: 'static', sit: 2.3, ay: 1.4, ext: 2.7 },
-  stadium: { name: '경기장', hue: 140, move: 'static', sit: 0.7, ax: 0.8, ext: 2.1 },
-  gunship: { name: '공격 헬기', hue: 80, move: 'hover', sp: 3.2, ext: 2.1, bite: true, gun: { every: 2.2, speed: 9, range: 18 } },
-  tank: { name: '전차', hue: 75, move: 'gunner', sp: 2, bite: true, sit: 0.6, ax: 0.3, ext: 2, gun: { every: 2.6, speed: 9.5, range: 20 } },
-  jet: { name: '전투기', hue: 205, move: 'strafe', sp: 11, ext: 2, gun: { every: 1.3, speed: 6.5, range: 20, homing: true } },
-  tower: { name: '가장 높은 탑', hue: 200, move: 'static', sit: 2.6, ay: 1.7, ext: 3 },
-};
+import { NATURE } from './creatures/nature.js';
+import { SEWER } from './creatures/sewer.js';
+import { ALLEY } from './creatures/alley.js';
+import { ROAD } from './creatures/road.js';
+import { CITY } from './creatures/city.js';
+
+/** 모든 먹이와 위협. 지역별 파일에 나눠 적는다 */
+export const CREATURES = { ...NATURE, ...SEWER, ...ALLEY, ...ROAD, ...CITY };
