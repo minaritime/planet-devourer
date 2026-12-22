@@ -35,14 +35,14 @@ export const REGIONS = [
     hazards: [{ t: 'shark', at: PREDATOR_AT }, { t: 'whale', at: 5, max: 1 }],
   },
   {
-    id: 'sewer', name: '하수구', chain: true, harm: 2, form: 1, sub: 1, mech: 'sewer', walk: true, relative: true,
+    id: 'sewer', name: '하수구', chain: true, harm: 2, form: 1, sub: 1, mech: 'sewer', walk: true,
     sizes: [0.3, 0.6, 1, 1.8, 3],
     owner: 'croc',
     tiers: [
-      [{ t: 'roach', s: 0.4 }, { t: 'rat', s: 0.6 }],
-      [{ t: 'turtle', s: 0.84 }, { t: 'ratking', s: 0.8 }],
-      [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }],
-      [{ t: 'worker', s: 0.86 }, { t: 'catfish', s: 0.86 }],
+      [{ t: 'roach', s: 0.4 }, { t: 'rat', s: 0.6 }, { t: 'loach', s: 0.55 }, { t: 'larvae', s: 0.3, w: 0.7 }],
+      [{ t: 'turtle', s: 0.84 }, { t: 'ratking', s: 0.8 }, { t: 'bullfrog', s: 0.8 }],
+      [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }, { t: 'nutria', s: 0.8 }],
+      [{ t: 'worker', s: 0.86 }, { t: 'catfish', s: 0.86 }, { t: 'snakehead', s: 0.84 }],
     ],
     hazards: [{ t: 'eel', at: PREDATOR_AT }, { t: 'heron', at: PREDATOR_AT }],
   },
@@ -59,7 +59,7 @@ export const REGIONS = [
     hazards: [{ t: 'police', tier: 3, at: 2.8, from: 0, alert: 1, max: 3 }],
   },
   {
-    id: 'road', name: '도로', harm: 3, form: 2, sub: 1, mech: 'road', ground: true, sky: true, walk: true, alert: true,
+    id: 'road', name: '도로', harm: 3, form: 2, sub: 1, mech: 'road', ground: true, sky: true, alert: true,
     sizes: [8, 12, 18, 25, 40],
     owner: 'train',
     tiers: [

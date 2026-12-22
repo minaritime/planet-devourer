@@ -16,6 +16,11 @@ export const SEWER = {
   dog: { name: '들개', hue: 32, move: 'ledge', sp: 3.4, bite: true, ext: 2.1, sit: 1.33, ax: 0.4 },
   snapper: { name: '늑대거북', hue: 78, move: 'swim', sp: 2, bite: true, ext: 2, ax: 0.6 },
   catfish: { name: '거대 메기', hue: 45, move: 'swim', sp: 2.6, bite: true, ax: 1.3, ext: 2.4 },
+  loach: { name: '미꾸라지', hue: 40, move: 'swim', sp: 2.6, flee: true, ax: 1.2, ext: 2.4 },
+  larvae: { name: '장구벌레 떼', hue: 70, move: 'school', sp: 1.6, flee: true, group: 5, ext: 1.6 },
+  bullfrog: { name: '황소개구리', hue: 100, move: 'swim', sp: 2.4, flee: true, ax: 0.3, ext: 2.5 },
+  nutria: { name: '뉴트리아', hue: 25, move: 'swim', sp: 2.6, bite: true, ax: 0.5, ext: 2.4 },
+  snakehead: { name: '가물치', hue: 150, move: 'swim', sp: 3, bite: true, ax: 1.2, ext: 2.5 },
   eel: { name: '장어', hue: 58, move: 'eel', sp: 3.4, bite: true, ax: 1.7, ext: 2.8 },
   heron: { name: '왜가리', hue: 205, move: 'heron', sp: 2.4, bite: true, ext: 2.6, sit: 2.45, ay: 0.9 },
 };

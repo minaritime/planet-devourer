@@ -28,9 +28,7 @@ function placeSewer(g, e) {
   if (move === 'ledge' || move === 'heron') {
     const l = sewer.nearestLedge(e.x, S);
     if (!l) return;
-    const room = Math.min(e.r, (l.x1 - l.x0) / 2);
     e.ledge = l.id;
-    e.x = clamp(e.x, l.x0 + room, l.x1 - room);
     e.homeX = e.x;
     e.y = l.top - (e.def.sit ?? 1) * e.r;
     return;
@@ -41,14 +39,13 @@ function placeSewer(g, e) {
     Object.assign(e, { pipe: pipe.i, x: pipe.x, y: pipe.y, mode: 'hide', modeT: 1.5 });
     return;
   }
-  const surf = sewer.surfaceY(S);
-  e.y = surf + rand(0.15, 0.85) * -surf;
+  // 물속 생물은 정해진 자리 근처(화면 둘레) 그대로, 물 안으로만 넣는다
   sewer.keepInWater(e, S);
 }
 
 /** 탑뷰 뒷골목: 차는 차선 위에, 물건은 건물 벽에 붙여, 나머지는 길 위에 놓는다 */
 function placeTop(e) {
-  if (DRIVES.has(e.def.move)) {
+  if (DRIVES.has(e.def.move) || e.def.gunByAlert) {
     const { axis, line } = blocks.nearestLane(e.x, e.y);
     const dir = Math.random() < 0.5 ? -1 : 1;
     if (axis === 'x') e.y = line + blocks.laneOffset(axis, dir); else e.x = line + blocks.laneOffset(axis, dir);
@@ -194,7 +191,7 @@ function spawnHazards(g) {
     }
     const dir = at.x < g.player.x ? 1 : -1;
     const e = makeEntity(g, h.t, h.tier ?? 99, r, at.x, at.y, { hazard: h, dir, ang: dir > 0 ? 0 : Math.PI });
-    if (g.region.top) { blocks.pushOut(e, r); e.lastSeen = { x: g.player.x, y: g.player.y }; e.searchT = 4; }
+    if (g.region.top) { placeTop(e); e.lastSeen = { x: g.player.x, y: g.player.y }; e.searchT = 4; }
     if (g.region.mech === 'sewer') placeSewer(g, e);
     // 하수구 배수관이나 턱으로 옮기다 내 가까이에 놓이면 이번에는 만들지 않는다
     if (tooClose(g, e)) continue;

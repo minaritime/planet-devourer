@@ -10,6 +10,11 @@ export const JUMP_V = 24;
 const AIR_JUMPS = 1;
 const WALK_SPEED = 0.9;
 const SPLASH_KEEP = 0.35;
+/** 통로에서 아래를 누르면 이 시간 동안 통로를 밟지 않고 물로 떨어진다 */
+const DROP_SEC = 0.35;
+const DROP_PUSH = 0.6;
+/** 물에서 위로 헤엄쳐 수면에 닿으면 저절로 뛰어오른다 */
+const LEAP_UP = 0.4;
 /** 물 표면에서 이만큼(내 몸 기준) 아래까지는 점프로 물 밖으로 뛰어오를 수 있다 */
 const LEAP_DEPTH = 1.3;
 /** 걷는 지역에서 먹이가 날 수 있는 가장 높은 곳(땅에서 내 몸 기준). 두 번 뛰면 닿는다 */
@@ -39,13 +44,15 @@ export function walkStep(g, p, dir, speed, R, dt, jump, dashing) {
     g.fx.ring(p.x, p.y + p.r * 0.9, p.r * 0.6, g.spec.hue, 2);
   }
   if (!dashing) p.vy += GRAVITY * R * dt;
+  if (isSewer(g) && p.onGround && dir.y > DROP_PUSH) p.dropT = DROP_SEC;
+  p.dropT = Math.max(0, (p.dropT ?? 0) - dt);
   const footPrev = p.y + p.r * 0.9;
   p.x += (p.vx + p.pushX) * dt;
   p.y += (p.vy + p.pushY) * dt;
   const foot = p.y + p.r * 0.9;
   p.onGround = false;
   if (isSewer(g)) {
-    const top = p.vy >= 0 ? landingTop(p.x, footPrev, foot, S, p.r * 0.25) : null;
+    const top = p.vy >= 0 && p.dropT <= 0 ? landingTop(p.x, footPrev, foot, S, p.r * 0.25) : null;
     if (top !== null) { p.y = top - p.r * 0.9; p.vy = 0; land(p); }
     if (p.y > surfaceY(S)) {
       // 물에 빠지면 물보라가 일고 떨어지던 힘이 줄어든다
@@ -60,13 +67,14 @@ export function walkStep(g, p, dir, speed, R, dt, jump, dashing) {
   p.y = Math.max(p.y, g.ceiling() + p.r);
 }
 
-/** 하수구 물속: 바닥을 뚫지 않고, 수면 가까이에서 점프하면 물 밖으로 뛰어오른다 */
-export function swimInSewer(g, p, R, jump) {
+/** 하수구 물속: 바닥을 뚫지 않고, 수면 가까이에서 점프하거나 위로 헤엄치면 물 밖으로 뛰어오른다 */
+export function swimInSewer(g, p, R, jump, dir) {
   const S = g.geoR;
   const surf = surfaceY(S);
   p.y = Math.min(p.y, -p.r * 0.9);
   p.airJumps = AIR_JUMPS;
-  if (jump && p.y < surf + p.r * LEAP_DEPTH + R) {
+  const up = dir.y < -LEAP_UP && p.y < surf + p.r * 0.7;
+  if ((jump && p.y < surf + p.r * LEAP_DEPTH + R) || up) {
     p.y = surf - 1;
     p.vy = -JUMP_V * R * 1.05;
     g.fx.burst(p.x, surf, p.r, 175, 16, 8);

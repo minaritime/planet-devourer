@@ -8,7 +8,7 @@
 export const ALLEY = {
   cat: { name: '고양이', hue: 28, move: 'ground', sp: 3, flee: true, sit: 0.8, ext: 1.7 },
   bin: { name: '쓰레기통', hue: 150, move: 'static', sit: 1, ext: 1.5 },
-  moto: { name: '오토바이', hue: 190, move: 'ground', sp: 4.4, bite: true, sit: 0.85, ax: 0.3, ext: 1.8 },
+  moto: { name: '오토바이', hue: 190, move: 'traffic', sp: 4.4, bite: true, sit: 0.85, ax: 0.3, ext: 1.8 },
   stall: { name: '포장마차', hue: 18, move: 'static', anim: true, sit: 1, ax: 0.4, ext: 1.8 },
   parked: { name: '승용차', hue: 215, move: 'static', sit: 0.52, ax: 1.2, ext: 2.35 },
   garbage: { name: '쓰레기차', hue: 140, move: 'patrol', sp: 2.6, bite: true, sit: 0.9, ax: 1.9, ext: 3.1 },

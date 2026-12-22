@@ -4,12 +4,12 @@ import { TIERS, IN_TIER_GROWTH, TIER_NEED, FOOD_POINTS, HURT_SAFE_SEC, HEAL_EVER
 import { clearSprites } from '../draw/sprites.js';
 import { CHAIN_NODES, chainLength } from '../draw/player.js';
 import { clamp, damp } from '../util.js';
-import { surfaceY } from './sewer.js';
+import { surfaceY, walkTop, SEWER_UNIT } from './sewer.js';
 import { createEffects } from './effects.js';
 import { fillRegion, updateSpawns, placeOwner } from './spawner.js';
 import { updateEntities, updateShots, distanceTo, HIDDEN_SEC } from './entities.js';
 
-/** 하수구 물 위로 보이는 높이(지형 단위) */
+/** 하수구 통로 위로 보이는 높이(지형 단위) */
 const SEWER_ROOF = 9;
 const ALERT_FALL = 0.028;
 const ALERT_FALL_HIDDEN = 0.12;
@@ -46,7 +46,7 @@ export function createGame(start, env) {
   /** 부딪히면 잃는 체력: 지역의 포식자와 주인은 지역마다 다르고, 무는 먹이는 1 */
   g.harmOf = (e) => (e.hazard || e.owner ? g.region.harm : 1);
   g.ceiling = () => {
-    if (g.region.relative) return surfaceY(g.geoR) - SEWER_ROOF * g.geoR;
+    if (g.region.mech === 'sewer') return walkTop(g.geoR) - SEWER_ROOF * g.geoR;
     if (g.region.sky) return -(g.region.skyRoom ?? 20) * g.refR();
     return g.region.height ? -g.region.height : -Infinity;
   };
@@ -73,8 +73,8 @@ export function createGame(start, env) {
     });
     g.fx.clear();
     const r = tierRadius(tier) * (1 + IN_TIER_GROWTH * growth);
-    g.geoR = tierRadius(tier);
-    const startY = region.relative ? surfaceY(g.geoR) * 0.5 : region.sky ? -r * 6 : region.ground ? -r * 11 : 0;
+    g.geoR = SEWER_UNIT;
+    const startY = region.mech === 'sewer' ? surfaceY(g.geoR) + r * 6 : region.sky ? -r * 6 : region.ground ? -r * 11 : 0;
     g.player = {
       x: 0, y: startY, vx: 0, vy: 0, ang: 0, r, pushX: 0, pushY: 0,
       hp: maxHp(spec, index), safe: 3, mouth: 0, bits: [], combo: 0, comboT: 0, cool: 0, act: 0, dashAng: 0, healCount: 0, dashHit: false,
@@ -300,7 +300,6 @@ export function createGame(start, env) {
     g.alert = Math.max(0, g.alert - step * (hidden ? ALERT_FALL_HIDDEN : ALERT_FALL));
     g.shake = Math.max(0, g.shake - dt * 2.4);
     updateChain();
-    if (g.region.relative) growWorld(dt);
     updateCamera(dt);
   };
 
@@ -315,34 +314,12 @@ export function createGame(start, env) {
     cam.x = damp(cam.x, p.x + p.vx * lead, 5, dt);
     cam.y = damp(cam.y, p.y + p.vy * lead * 0.6, 5, dt);
     const hh = g.view.h / 2 / cam.zoom;
-    if (g.region.ground || g.region.relative) {
+    if (g.region.ground || g.region.mech === 'sewer') {
       const top = g.ceiling();
       if (!g.region.sky) cam.y = Math.max(cam.y, top + hh * 0.7);
       cam.y = Math.min(cam.y, -hh * 0.7);
     }
     g.scroll = { x: g.scroll.x + (cam.x - ox) * cam.zoom, y: g.scroll.y + (cam.y - oy) * cam.zoom };
-  }
-
-  /**
-   * 하수구처럼 지형이 있는 지역은 내가 자라면 지형도 같이 커진다. 모든 위치를 원점 기준으로 같은 배율로 늘리면
-   * 지형과의 관계는 그대로이고, 화면에서는 줌이 바뀌는 것처럼 보인다.
-   */
-  function growWorld(dt) {
-    const next = damp(g.geoR, tierRadius(Math.min(g.tier, TIERS)), 5, dt);
-    const f = next / g.geoR;
-    if (Math.abs(f - 1) < 1e-7) return;
-    g.geoR = next;
-    const scale = (o) => { o.x *= f; o.y *= f; };
-    scale(g.player);
-    g.player.chain.forEach(scale);
-    g.clones.forEach(scale);
-    g.shots.forEach(scale);
-    scale(g.cam);
-    for (const e of g.ents) {
-      scale(e);
-      if (e.homeX !== undefined) e.homeX *= f;
-      if (e.aimX !== undefined) { e.aimX *= f; e.aimY *= f; }
-    }
   }
 
   g.resize = (w, h) => { g.view = { w, h }; };

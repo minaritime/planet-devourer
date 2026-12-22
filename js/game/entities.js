@@ -249,7 +249,7 @@ export function updateEntities(g, dt, R) {
       if (e.def.move === 'ledge' && !e.ledge) e.y = Math.min(e.y, -e.r * 0.6);
     } else if (lowSky && !e.owner && FLIERS.has(e.def.move)) clampSky(e, R);
     if (top) {
-      if (!e.lane && e.def.move !== 'static' && blocks.pushOut(e, e.r * 0.8) && e.scare <= 0 && !e.path) e.ang += Math.PI * 0.5 * dt * 6;
+      if (!e.lane && e.def.move !== 'static' && blocks.pushOut(e, e.r * 0.8) && e.scare <= 0) e.ang += Math.PI * 0.5 * dt * 6;
     } else if (g.region.ground) {
       const floor = -(e.def.sit ?? 0.9) * e.r;
       if (e.y > floor) { e.y = floor; if (e.vy > 0) e.vy = 0; }

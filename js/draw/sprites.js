@@ -2,6 +2,7 @@ import { CREATURES } from '../data/creatures.js';
 import { createPen } from './pen.js';
 import { seaArt } from './sea.js';
 import { sewerArt } from './sewer.js';
+import { sewerArt2 } from './sewer2.js';
 import { cityArt } from './city.js';
 import { roadArt } from './road.js';
 import { townArt } from './town.js';
@@ -10,7 +11,7 @@ import { townArt2 } from './town2.js';
 import { alleyTopArt } from './alleyTop.js';
 import { alleyTopArt2 } from './alleyTop2.js';
 
-const ART = { ...seaArt, ...sewerArt, ...cityArt, ...roadArt, ...roadArt2, ...townArt, ...townArt2 };
+const ART = { ...seaArt, ...sewerArt, ...sewerArt2, ...cityArt, ...roadArt, ...roadArt2, ...townArt, ...townArt2 };
 /** 위에서 내려다보는 지역(뒷골목)의 그림 */
 const TOP_ART = { ...alleyTopArt, ...alleyTopArt2 };
 const FRAMES = 10;

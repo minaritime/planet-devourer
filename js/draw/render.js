@@ -250,6 +250,8 @@ export function render(c, g, dpr) {
   if (top) drawTopGround(c, g); else worldBack(c, g);
   if (g.region.mech === 'sewer') drawSewerBack(c, g);
   c.restore();
+  // 밤 어둠은 바닥과 건물에만 덮어 먹이와 차는 언제나 또렷하게 보인다
+  if (top) drawTopNight(c, g);
   if (g.region.ground) drawGround(c, g);
 
   toWorld();
@@ -267,10 +269,6 @@ export function render(c, g, dpr) {
   if (g.region.mech === 'sewer') drawSewerWater(c, g);
   drawParticles(c, g);
   if (top) {
-    // 밤 어둠은 먹이까지 덮고, 나와 빛과 경찰 시야는 그 위에 그린다
-    c.restore();
-    drawTopNight(c, g);
-    toWorld();
     drawTopLights(c, g);
     drawCopViews(c, g);
     drawLitRing(c, g);

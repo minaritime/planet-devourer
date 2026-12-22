@@ -1,5 +1,5 @@
 import { TAU, hash } from '../util.js';
-import { surfaceY, ledgesIn, pipesIn, LEDGE_THICK } from '../game/sewer.js';
+import { surfaceY, walkTop, pipesIn, WALK_THICK } from '../game/sewer.js';
 
 /**
  * 하수구 지형: 물속 뒷벽의 배수관, 바닥의 진흙, 물 위의 콘크리트 턱(이끼와 녹물), 그리고 물.
@@ -49,34 +49,54 @@ export function drawSewerBack(c, g) {
   for (let i = Math.floor(v.x0 / (S * 3)); i < v.x1 / (S * 3); i++) {
     c.beginPath(); c.ellipse(i * S * 3 + hash(i, 1) * S * 2, S * 0.15, S * (0.6 + hash(i, 2)), S * 0.18, 0, 0, TAU); c.fill();
   }
-  for (const l of ledgesIn(v.x0, v.x1, S)) drawLedge(c, l, S);
+  drawCatwalk(c, v, S);
 }
 
-function drawLedge(c, l, S) {
-  const t = LEDGE_THICK * S;
-  const w = l.x1 - l.x0;
-  // 받침 기둥
-  c.fillStyle = '#26332f';
-  for (const k of [0.15, 0.85]) c.fillRect(l.x0 + w * k - S * 0.3, l.top + t, S * 0.6, S * 2.4);
-  const body = c.createLinearGradient(0, l.top, 0, l.top + t);
-  body.addColorStop(0, '#8a9488'); body.addColorStop(0.25, '#5e6a62'); body.addColorStop(1, '#3a443f');
-  c.fillStyle = body;
-  c.fillRect(l.x0, l.top, w, t);
-  // 윗면 빛과 모서리
-  c.fillStyle = 'rgba(220,235,220,.35)';
-  c.fillRect(l.x0, l.top, w, S * 0.08);
-  c.fillStyle = 'rgba(0,0,0,.35)';
-  c.fillRect(l.x0, l.top + t - S * 0.1, w, S * 0.1);
-  // 이끼와 흘러내린 물때
-  const n = Math.max(2, Math.floor(w / (S * 1.6)));
-  for (let i = 0; i < n; i++) {
-    const x = l.x0 + (i + hash(i, l.x0 | 0, 5)) * (w / n);
-    const len = S * (0.3 + hash(i, l.x0 | 0, 6) * 1.1);
-    c.fillStyle = hash(i, l.x0 | 0, 7) < 0.6 ? 'rgba(70,140,60,.75)' : 'rgba(130,90,40,.6)';
-    c.beginPath();
-    c.moveTo(x - S * 0.25, l.top + t);
-    c.quadraticCurveTo(x, l.top + t + len * 1.2, x + S * 0.25, l.top + t);
-    c.fill();
+/** 철망 점검 통로: 격자 바닥, 난간, 벽에 박힌 받침대 */
+function drawCatwalk(c, v, S) {
+  const top = walkTop(S);
+  const t = WALK_THICK * S;
+  const gap = 4 * S;
+  // 받침대(벽에서 비스듬히 받치는 쇠)
+  c.strokeStyle = '#3c4a46';
+  c.lineWidth = S * 0.16;
+  c.beginPath();
+  for (let x = Math.floor(v.x0 / gap) * gap; x < v.x1 + gap; x += gap) { c.moveTo(x, top + t); c.lineTo(x + S * 1.2, top + t + S * 1.4); }
+  c.stroke();
+  // 바닥 철판 옆면과 격자
+  const side = c.createLinearGradient(0, top, 0, top + t);
+  side.addColorStop(0, '#9aa59f'); side.addColorStop(1, '#4b5652');
+  c.fillStyle = side;
+  c.fillRect(v.x0, top, v.x1 - v.x0, t);
+  c.strokeStyle = 'rgba(20,28,26,.7)';
+  c.lineWidth = S * 0.05;
+  c.beginPath();
+  const cell = S * 0.35;
+  for (let x = Math.floor(v.x0 / cell) * cell; x < v.x1; x += cell) { c.moveTo(x, top + S * 0.05); c.lineTo(x, top + t); }
+  c.stroke();
+  c.fillStyle = 'rgba(230,240,230,.45)';
+  c.fillRect(v.x0, top, v.x1 - v.x0, S * 0.05);
+  // 난간: 기둥과 손잡이 두 줄, 노란 안전 띠
+  const rail = S * 1.1;
+  c.strokeStyle = '#7c8782';
+  c.lineWidth = S * 0.08;
+  c.beginPath();
+  for (let x = Math.floor(v.x0 / gap) * gap; x < v.x1 + gap; x += gap) { c.moveTo(x, top); c.lineTo(x, top - rail); }
+  c.moveTo(v.x0, top - rail); c.lineTo(v.x1, top - rail);
+  c.moveTo(v.x0, top - rail * 0.5); c.lineTo(v.x1, top - rail * 0.5);
+  c.stroke();
+  c.strokeStyle = 'rgba(240,200,40,.55)';
+  c.lineWidth = S * 0.05;
+  c.setLineDash([S * 0.4, S * 0.4]);
+  c.beginPath(); c.moveTo(v.x0, top - rail); c.lineTo(v.x1, top - rail); c.stroke();
+  c.setLineDash([]);
+  // 통로에서 물로 떨어지는 물방울 자국과 이끼
+  for (let i = Math.floor(v.x0 / (S * 2.2)); i < v.x1 / (S * 2.2); i++) {
+    if (hash(i, 21) > 0.45) continue;
+    const x = i * S * 2.2 + hash(i, 22) * S;
+    const len = S * (0.2 + hash(i, 23) * 0.6);
+    c.fillStyle = hash(i, 24) < 0.6 ? 'rgba(70,140,60,.7)' : 'rgba(130,90,40,.55)';
+    c.beginPath(); c.moveTo(x - S * 0.15, top + t); c.quadraticCurveTo(x, top + t + len * 1.3, x + S * 0.15, top + t); c.fill();
   }
 }
 

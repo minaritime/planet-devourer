@@ -6,7 +6,9 @@ import { buildingsIn, lampsIn, rayLength, CELL, STREET } from '../game/blocks.js
  * 빨래, 고무 대야 화분), 기와지붕, 가게 불빛이 길에 번지는 모습, 가로등 빛 웅덩이.
  */
 const SHADOW = { x: 45, y: 60 };
-const NIGHT = 'rgba(3,5,16,.6)';
+const NIGHT = 'rgba(3,5,16,.3)';
+/** 가로등 빛이 보이는 범위(경보가 오르는 범위보다 조금 넓게 번진다) */
+const LIGHT_SPREAD = 1.25;
 const VIEW_RAYS = 22;
 
 const rnd = (b, k) => hash(Math.floor(b[0]), Math.floor(b[1]), k);
@@ -240,7 +242,7 @@ export function drawTopNight(c, g) {
   for (const l of lampsIn(b.x0, b.y0, b.x1, b.y1)) {
     const x = (l.x - cam.x) * cam.zoom + w / 2;
     const y = (l.y - cam.y) * cam.zoom + h / 2;
-    const r = l.r * cam.zoom;
+    const r = l.r * LIGHT_SPREAD * cam.zoom;
     const gr = n.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.65, 'rgba(0,0,0,.85)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     n.fillStyle = gr;
@@ -305,7 +307,7 @@ export function drawCopViews(c, g) {
     c.beginPath();
     c.moveTo(e.x, e.y);
     for (let i = 0; i <= VIEW_RAYS; i++) {
-      const a = e.ang - half + (half * 2 * i) / VIEW_RAYS;
+      const a = (e.look ?? e.ang) - half + (half * 2 * i) / VIEW_RAYS;
       const d = rayLength(e.x, e.y, a, len);
       c.lineTo(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d);
     }

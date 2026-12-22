@@ -4,8 +4,9 @@ import { REGIONS } from '../js/data/regions.js';
 import { CREATURES } from '../js/data/creatures.js';
 import { hasArt } from '../js/draw/sprites.js';
 import { formatSize } from '../js/util.js';
-import { findPath, insideBuilding, lineClear, CELL } from '../js/game/blocks.js';
-import { surfaceY, ledgesIn } from '../js/game/sewer.js';
+import { insideBuilding, lineClear, CELL, STREET } from '../js/game/blocks.js';
+import { surfaceY, walkTop, SEWER_UNIT } from '../js/game/sewer.js';
+import { tierRadius, IN_TIER_GROWTH } from '../js/data/balance.js';
 import { GRAVITY, JUMP_V } from '../js/game/walk.js';
 import { createStore, readSlot } from '../js/save.js';
 import { SPECIES, maxHp } from '../js/data/species.js';
@@ -37,27 +38,19 @@ test('크기 글자', () => {
   for (const [m, text] of cases) assert.equal(formatSize(m), text);
 });
 
-test('뒷골목: 출발점은 길 위이고, 건물에 막힌 두 길 사이도 돌아서 갈 수 있다', () => {
+test('뒷골목: 출발점은 길 위이고, 큰길 교차로 사이는 건물에 막히지 않는다', () => {
   assert.equal(insideBuilding(0, 0, 60), false);
-  let blocked = 0;
-  for (let i = 0; i < 12; i++) {
-    const x = (i + 0.5) * CELL;
-    if (lineClear(x, 0, x, CELL)) continue;
-    blocked += 1;
-    assert.ok(findPath(x, 0, x, CELL, 100), `${i}`);
-  }
-  assert.ok(blocked > 3);
+  for (let i = 0; i < 12; i++) assert.ok(lineClear(i * CELL, 0, (i + 1) * CELL, 0, STREET / 4), `${i}`);
 });
 
-test('하수구: 물에서 뛰어 낮은 턱에 오를 수 있고, 높은 턱은 두 번 뛰면 닿는다', () => {
-  const S = 30;
-  const rise = (JUMP_V ** 2) / (2 * GRAVITY) * S;
-  const surf = surfaceY(S);
-  for (const l of ledgesIn(-20000, 20000, S)) {
-    const h = surf - l.top;
-    assert.ok(h > 0, l.id);
-    assert.ok(h < (l.id.endsWith(':0') ? rise - S * 1.2 : rise * 2 - S * 1.2), l.id);
-  }
+test('하수구: 지형은 고정이고, 0단계에서도 물에서 뛰어 통로에 오를 수 있다', () => {
+  const S = SEWER_UNIT;
+  const R = tierRadius(0);
+  const r = R * (1 + IN_TIER_GROWTH);
+  const rise = ((JUMP_V * 1.05) ** 2) / (2 * GRAVITY) * R;
+  const need = surfaceY(S) - walkTop(S) + r * 0.9;
+  assert.ok(rise > need * 1.2, `${rise} ${need}`);
+  assert.ok(-surfaceY(S) >= 3000);
 });
 
 test('저장: 망가진 값은 버리고, 가 본 지역은 줄지 않는다', () => {

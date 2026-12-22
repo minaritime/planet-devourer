@@ -34,7 +34,10 @@ export function movePlayer(g, dt, input, R) {
   if (walking(g, p)) {
     if (dashing) { p.vx = Math.cos(p.dashAng) * DASH_SPEED * R; p.vy = Math.sin(p.dashAng) * DASH_SPEED * R; }
     walkStep(g, p, dir, speed, R, dt, jump, dashing);
-    if (dir.x || dir.y) p.ang += clamp(angleDiff(p.ang, Math.atan2(dir.y, dir.x)), -11 * dt, 11 * dt);
+    // 서 있을 때는 늘 옆을 본다. 위아래로 겨누는 것은 공중에서만
+    if (dir.x) p.face = Math.sign(dir.x);
+    const want = p.onGround ? (p.face < 0 ? Math.PI : 0) : (dir.x || dir.y ? Math.atan2(dir.y, dir.x) : null);
+    if (want !== null) p.ang += clamp(angleDiff(p.ang, want), -11 * dt, 11 * dt);
     return;
   }
   if (dashing) {
@@ -48,7 +51,7 @@ export function movePlayer(g, dt, input, R) {
   p.y += (p.vy + p.pushY) * dt;
   if (dir.x || dir.y) p.ang += clamp(angleDiff(p.ang, Math.atan2(dir.y, dir.x)), -11 * dt, 11 * dt);
   if (g.region.top) blocks.pushOut(p, p.r * 0.85);
-  else if (g.region.mech === 'sewer') swimInSewer(g, p, R, jump);
+  else if (g.region.mech === 'sewer') swimInSewer(g, p, R, jump, dir);
   else if (g.region.ground) {
     p.y = clamp(p.y, g.ceiling() + p.r, -p.r * 0.9);
   }

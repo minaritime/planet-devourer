@@ -1,17 +1,21 @@
 import { hash, clamp, damp, rand } from '../util.js';
 
 /**
- * 하수구: 장애물 없는 물길(헤엄)과 물 위의 턱(걷기). 바닥은 y = 0, 물 표면은 y = -DEPTH * S.
- * S 는 지형의 크기 단위로, 내가 자라면 함께 커진다(game.js 의 geoR). 그래서 어느 단계에서나 같은 비율로 보인다.
+ * 하수구: 깊은 물길(헤엄)과 물 위에 끝없이 이어지는 철망 점검 통로 한 줄(걷기).
+ * 바닥은 y = 0, 물 표면은 y = -DEPTH * S. 지형은 고정이고(S = SEWER_UNIT) 내가 자라도 커지지 않는다.
+ * 통로는 아래에서는 뚫고 올라가고 위에서는 밟는다.
  */
-export const DEPTH = 12;
-/** 턱이 놓이는 구간의 길이 */
-const SEG = 30;
-export const LEDGE_THICK = 0.7;
+export const SEWER_UNIT = 100;
+export const DEPTH = 30;
+/** 통로가 물 위로 떠 있는 높이 */
+const WALK_H = 0.6;
+export const WALK_THICK = 0.3;
+const PIPE_GAP = 25;
 /** 걷는 동물이 턱 끝에서 돌아서는 여유 */
 const EDGE_ROOM = 0.6;
-/** 왜가리 */
-const HERON_REACH = 2.4;
+/** 왜가리: 발 아래로 찌를 수 있는 깊이와 옆 거리(몸 기준) */
+const HERON_DEPTH = 2.2;
+const HERON_SIDE = 1.8;
 const HERON_WINDUP = 0.45;
 const HERON_STAB = 0.32;
 const HERON_BACK = 0.9;
@@ -25,66 +29,31 @@ const EEL_REST = 2.4;
 const EEL_TETHER = 13;
 
 export const surfaceY = (S) => -DEPTH * S;
+export const walkTop = (S) => surfaceY(S) - WALK_H * S;
 
-/** 구간 i 의 턱들. kind 0 은 물 바로 위의 낮은 턱, 1 은 높은 턱(있을 때만) */
-function segmentLedges(i, S) {
-  const L = SEG * S;
-  const surf = surfaceY(S);
-  const lowStart = (i + hash(i, 1, 91) * 0.3) * L;
-  const lowLen = (10 + hash(i, 2, 91) * 8) * S;
-  const out = [{ id: `${i}:0`, x0: lowStart, x1: lowStart + lowLen, top: surf - (0.9 + hash(i, 3, 91) * 0.9) * S }];
-  if (hash(i, 4, 91) < 0.6) {
-    const start = lowStart + lowLen * (0.35 + hash(i, 5, 91) * 0.4);
-    out.push({ id: `${i}:1`, x0: start, x1: start + (6 + hash(i, 6, 91) * 4) * S, top: surf - (4.2 + hash(i, 7, 91) * 0.8) * S });
-  }
-  return out;
-}
+/** 통로(끝없이 이어진 한 줄) */
+const catwalk = (S) => ({ id: 'walk', x0: -Infinity, x1: Infinity, top: walkTop(S) });
+export const ledgesIn = (x0, x1, S) => [{ ...catwalk(S), x0, x1 }];
+export const ledgeById = (id, S) => catwalk(S);
+export const nearestLedge = (x, S) => catwalk(S);
 
-export function ledgesIn(x0, x1, S) {
-  const out = [];
-  const L = SEG * S;
-  for (let i = Math.floor(x0 / L) - 1; i <= Math.floor(x1 / L); i++) out.push(...segmentLedges(i, S));
-  return out.filter((l) => l.x1 > x0 && l.x0 < x1);
-}
-
-export function ledgeById(id, S) {
-  const [i, k] = id.split(':').map(Number);
-  return segmentLedges(i, S)[k] ?? null;
-}
-
-/** 배수관 입구: 물속 뒷벽. 장어가 숨는다 */
+/** 배수관 입구: 물속 뒷벽에 일정한 간격. 장어가 숨는다 */
+const pipeY = (i, S) => surfaceY(S) + (3 + hash(i, 9, 91) * (DEPTH - 6)) * S;
 export function pipesIn(x0, x1, S) {
   const out = [];
-  const L = SEG * S;
+  const L = PIPE_GAP * S;
   for (let i = Math.floor(x0 / L) - 1; i <= Math.floor(x1 / L) + 1; i++) {
-    const x = (i + 0.55 + hash(i, 8, 91) * 0.3) * L;
-    if (x > x0 && x < x1) out.push({ i, x, y: -(1.8 + hash(i, 9, 91) * 4.2) * S, r: 1.6 * S });
+    const x = (i + 0.3 + hash(i, 8, 91) * 0.4) * L;
+    if (x > x0 && x < x1) out.push({ i, x, y: pipeY(i, S), r: 1.6 * S });
   }
   return out;
 }
-export const pipeAt = (i, S) => ({ x: (i + 0.55 + hash(i, 8, 91) * 0.3) * SEG * S, y: -(1.8 + hash(i, 9, 91) * 4.2) * S });
+export const pipeAt = (i, S) => ({ x: (i + 0.3 + hash(i, 8, 91) * 0.4) * PIPE_GAP * S, y: pipeY(i, S) });
 
-/** 떨어지는 발(footPrev → foot)이 x 에서 걸리는 턱 윗면. 없으면 null */
-/** tol: 몸이 자라 발이 조금 내려가도 턱에 그대로 서 있게 하는 여유 */
+/** 떨어지는 발(footPrev → foot)이 통로 윗면을 지나면 그 높이. tol: 몸이 자라 발이 조금 내려가도 그대로 서 있게 하는 여유 */
 export function landingTop(x, footPrev, foot, S, tol = 0.01) {
-  let best = null;
-  for (const l of ledgesIn(x - 1, x + 1, S)) {
-    if (x < l.x0 || x > l.x1) continue;
-    if (footPrev <= l.top + tol && foot >= l.top && (best === null || l.top < best)) best = l.top;
-  }
-  return best;
-}
-
-/** 가장 가까운 턱(동물을 놓을 때) */
-export function nearestLedge(x, S) {
-  const list = ledgesIn(x - SEG * S, x + SEG * S, S);
-  let best = null;
-  let bestD = Infinity;
-  for (const l of list) {
-    const d = x < l.x0 ? l.x0 - x : x > l.x1 ? x - l.x1 : 0;
-    if (d < bestD) { bestD = d; best = l; }
-  }
-  return best;
+  const top = walkTop(S);
+  return footPrev <= top + tol && foot >= top ? top : null;
 }
 
 /** 물속 생물은 물 밖으로 나가지 않고 바닥을 뚫지 않는다 */
@@ -136,18 +105,19 @@ const inWater = (o, S) => o.y > surfaceY(S);
 
 /** 왜가리의 먹잇감: 물속의 나, 또는 물속의 작은 먹이 */
 function heronTarget(g, e, S) {
-  const reach = e.r * HERON_REACH;
+  const surf = surfaceY(S);
+  const reachable = (o) => inWater(o, S) && Math.abs(o.x - e.x) < e.r * HERON_SIDE && o.y - surf < e.r * HERON_DEPTH;
   let best = null;
-  let bestD = reach;
-  const p = g.player;
-  if (g.phase === 'play' && inWater(p, S)) {
-    const d = Math.hypot(p.x - e.x, p.y - e.y);
-    if (d < bestD) { bestD = d; best = { kind: 'player', obj: p }; }
-  }
-  for (const o of g.ents) {
-    if (o === e || o.gone || o.hazard || o.owner || !inWater(o, S) || o.r > e.r * 0.6) continue;
+  let bestD = Infinity;
+  const consider = (kind, o) => {
     const d = Math.hypot(o.x - e.x, o.y - e.y);
-    if (d < bestD) { bestD = d; best = { kind: 'ent', obj: o }; }
+    if (d < bestD) { bestD = d; best = { kind, obj: o }; }
+  };
+  const p = g.player;
+  if (g.phase === 'play' && reachable(p)) consider('player', p);
+  for (const o of g.ents) {
+    if (o === e || o.gone || o.hazard || o.owner || o.r > e.r * 0.6 || !reachable(o)) continue;
+    consider('ent', o);
   }
   return best;
 }
