@@ -6,6 +6,7 @@ import { hasArt } from '../js/draw/sprites.js';
 import { formatSize } from '../js/util.js';
 import { openings, ROWS } from '../js/game/maze.js';
 import { createStore, readSlot } from '../js/save.js';
+import { SPECIES, maxHp } from '../js/data/species.js';
 
 test('모든 지역의 먹이와 주인은 정의와 그림이 있다', () => {
   for (const r of REGIONS) {
@@ -67,4 +68,19 @@ test('저장: 망가진 값은 버리고, 가 본 지역은 줄지 않는다', (
   const blocked = createStore(null);
   blocked.saveSlot('amoeba', { region: 0, tier: 0, growth: 0, stats: {} });
   assert.equal(blocked.failed, true);
+});
+
+test('저장: 없어진 지역까지 갔던 저장은 마지막 지역의 주인 앞으로 옮긴다', () => {
+  const last = REGIONS.length - 1;
+  const moved = readSlot({ region: 7, tier: 1, growth: 0.5, reached: 8, stats: {} });
+  assert.deepEqual([moved.region, moved.tier, moved.growth, moved.reached], [last, 4, 0, last]);
+  assert.equal(readSlot({ region: 2, tier: 1, growth: 0.5, reached: 8, stats: {} }).reached, last);
+});
+
+test('체력은 미생물마다 지역 수만큼 있고 뒤 지역일수록 줄지 않는다', () => {
+  for (const spec of Object.values(SPECIES)) {
+    assert.equal(spec.hp.length, REGIONS.length, spec.name);
+    for (let i = 1; i < spec.hp.length; i++) assert.ok(maxHp(spec, i) >= maxHp(spec, i - 1), spec.name);
+  }
+  for (const r of REGIONS) assert.ok(r.harm >= 1, r.name);
 });

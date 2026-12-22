@@ -158,18 +158,6 @@ const SCENES = {
     { img: tile(skyline(2, 34, 0.15, 0.46, ['#451522', '#2c0c18'], 26, 0.16)), par: 0.14, anchor: true },
     { img: tile(skyline(7, 22, 0.12, 0.4, ['#270b18', '#16060f'], 40, 0.22)), par: 0.32, anchor: true },
   ] },
-  orbit: { sky: ['#000108', '#010617', '#03142e'], layers: () => [
-    { img: tile(both(haze(4, 7, [230, 270, 200], 0.07), stars(1, 420, 1.3))), par: 0.03, free: true },
-    { img: tile(stars(5, 60, 2.3)), par: 0.09, free: true },
-  ] },
-  solar: { sky: ['#030108', '#07030f', '#0b0410'], layers: () => [
-    { img: tile(both(haze(9, 12, [25, 285, 340], 0.09), stars(2, 420, 1.2, 40))), par: 0.03, free: true },
-    { img: tile(stars(6, 60, 2.2, 40)), par: 0.09, free: true },
-  ] },
-  cosmos: { sky: ['#02000c', '#080217', '#04010f'], layers: () => [
-    { img: tile(both(haze(12, 20, [280, 215, 330, 180], 0.13), stars(3, 260, 1.1))), par: 0.03, free: true },
-    { img: tile(farGalaxies), par: 0.08, free: true },
-  ] },
 };
 
 function sewerWall(c, w, h) {
@@ -193,21 +181,6 @@ function sewerWall(c, w, h) {
     g.addColorStop(0, 'hsl(48 90% 60% / .22)'); g.addColorStop(1, 'hsl(48 90% 50% / 0)');
     c.fillStyle = g; c.fillRect(x - 190, 240, 380, 380);
     c.fillStyle = 'hsl(48 100% 76%)'; c.beginPath(); c.roundRect(x - 13, 420, 26, 14, 5); c.fill();
-  }
-}
-
-function farGalaxies(c, w, h) {
-  for (let i = 0; i < 26; i++) {
-    c.save();
-    c.translate(hash(i, 1) * w, hash(i, 2) * h);
-    c.rotate(hash(i, 3) * TAU);
-    c.scale(1, 0.25 + hash(i, 4) * 0.5);
-    const r = 8 + hash(i, 5) ** 2 * 44;
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, r);
-    const hue = [45, 210, 320, 260][i % 4];
-    g.addColorStop(0, hsl(hue, 100, 88, 0.85)); g.addColorStop(0.25, hsl(hue, 90, 62, 0.35)); g.addColorStop(1, hsl(hue, 90, 50, 0));
-    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
-    c.restore();
   }
 }
 
@@ -262,36 +235,6 @@ function seaLight(c, g, w, h) {
     c.beginPath(); c.moveTo(x - ww * 0.4, 0); c.lineTo(x + ww * 0.4, 0); c.lineTo(x + ww * 1.6 - 130, h * 0.85); c.lineTo(x - ww * 1.6 - 130, h * 0.85); c.fill();
   }
   c.globalCompositeOperation = 'source-over';
-}
-
-/** 태양계 궤도선, 지구처럼 화면에 놓이는 큰 배경 */
-export function drawEarth(c, g) {
-  const { w, h } = g.view;
-  const gy = h / 2 - g.cam.y * g.cam.zoom;
-  const R = Math.max(w, h) * 1.9;
-  const cx = w / 2;
-  const cy = gy + R;
-  const air = c.createRadialGradient(cx, cy, R * 0.985, cx, cy, R * 1.075);
-  air.addColorStop(0, 'hsl(200 100% 70% / .75)'); air.addColorStop(0.18, 'hsl(208 100% 56% / .36)'); air.addColorStop(1, 'hsl(215 100% 50% / 0)');
-  c.fillStyle = air; c.beginPath(); c.arc(cx, cy, R * 1.075, 0, TAU); c.fill();
-  c.save();
-  c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.clip();
-  const sea = c.createLinearGradient(0, gy, 0, gy + 330);
-  sea.addColorStop(0, '#2f8fd6'); sea.addColorStop(0.35, '#0d3f7a'); sea.addColorStop(1, '#041a38');
-  c.fillStyle = sea; c.fillRect(0, gy - 5, w, h);
-  const spin = g.scroll.x * 0.25 + g.time * 5;
-  for (let i = 0; i < 16; i++) {
-    const span = w * 1.8;
-    const x = ((((hash(i, 21) * span - spin) % span) + span) % span) - w * 0.4;
-    const y = gy + (x - cx) ** 2 / (2 * R) + 26 + hash(i, 22) * 160;
-    c.fillStyle = i % 2 ? 'hsl(128 38% 27% / .85)' : 'hsl(92 34% 32% / .85)';
-    c.beginPath(); c.ellipse(x, y, 90 + hash(i, 23) * 170, 14 + hash(i, 24) * 30, 0, 0, TAU); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.35)';
-    c.beginPath(); c.ellipse(x + 140, y - 12, 120 + hash(i, 25) * 120, 5 + hash(i, 26) * 9, 0.04, 0, TAU); c.fill();
-    c.fillStyle = 'hsl(46 100% 74% / .85)';
-    for (let j = 0; j < 7; j++) c.fillRect(x + (hash(i, j, 27) - 0.5) * 190, y + (hash(i, j, 28) - 0.5) * 26, 2.4, 2.4);
-  }
-  c.restore();
 }
 
 /** 화면에 보이는 크기가 알맞은 돌만 그린다. 내가 커질수록 작던 돌은 사라지고 큰 돌이 보인다 */

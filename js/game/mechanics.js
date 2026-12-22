@@ -70,43 +70,6 @@ const MECH = {
   },
   road() {},
   city() {},
-  orbit(g, dt, R) {
-    // 가까울수록 세게 끌리고, 대기권에 닿으면 몸이 탄다
-    const up = -g.player.y / R;
-    g.player.pushY += R * 2.2 * clamp(1.4 - up / 26, 0.25, 1.4);
-    g.player.pushX += R * 1.1;
-    g.heat = clamp(g.heat + (up < 2.6 ? dt * 0.8 : -dt), 0, 1);
-    if (g.heat >= 1) { g.heat = 0.3; g.hurt(g.player.x, 0); }
-  },
-  solar(g, dt, R) {
-    const s = g.owner;
-    if (!s || g.canEat(s)) { g.heat = 0; return; }
-    const d = Math.hypot(s.x - g.player.x, s.y - g.player.y);
-    const near = d < s.r * 1.5 + g.player.r;
-    g.heat = clamp(g.heat + (near ? dt * 0.9 : -dt), 0, 1);
-    if (g.heat >= 1) { g.heat = 0.3; g.hurt(s.x, s.y); }
-  },
-  cosmos(g, dt, R) {
-    for (const b of g.ents) {
-      if (b.type !== 'blackhole') continue;
-      const pull = (o, k) => {
-        const dx = b.x - o.x;
-        const dy = b.y - o.y;
-        const d = Math.hypot(dx, dy) || 1;
-        const reach = b.r * 6;
-        if (d > reach) return;
-        const f = (R * k * (1 - d / reach)) / d;
-        o.pushX = (o.pushX ?? 0) + dx * f;
-        o.pushY = (o.pushY ?? 0) + dy * f;
-      };
-      pull(g.player, 6.4);
-      g.ents.forEach((e) => {
-        if (e === b || e.owner || e.type === 'blackhole') return;
-        pull(e, 5);
-        if (Math.hypot(e.x - b.x, e.y - b.y) < b.r) e.gone = true;
-      });
-    }
-  },
 };
 
 export function updateMechanics(g, dt, R) {

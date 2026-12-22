@@ -3,6 +3,9 @@ import { SPECIES_IDS } from './data/species.js';
 import { TIERS } from './data/balance.js';
 
 const KEY = 'planet-devourer-v1';
+const LAST = REGIONS.length - 1;
+/** 지역을 줄이기 전의 지역 수. 그때 저장한 번호도 읽을 수 있어야 한다 */
+const OLD_REGION_COUNT = 9;
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const count = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
@@ -10,13 +13,16 @@ const count = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
 /** 저장된 값은 믿지 않고 하나씩 확인해서 쓸 수 있는 것만 돌려준다 */
 export function readSlot(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (!isInt(raw.region, 0, REGIONS.length - 1) || !isInt(raw.tier, 0, TIERS)) return null;
+  if (!isInt(raw.region, 0, OLD_REGION_COUNT - 1) || !isInt(raw.tier, 0, TIERS)) return null;
   const s = raw.stats ?? {};
+  // 없어진 지역(지구 궤도, 태양계, 우주)까지 갔던 저장은 마지막 지역의 주인 앞으로 옮긴다
+  const moved = raw.region > LAST;
+  const region = Math.min(raw.region, LAST);
   return {
-    region: raw.region,
-    tier: raw.tier,
-    growth: Number.isFinite(raw.growth) ? Math.min(0.99, Math.max(0, raw.growth)) : 0,
-    reached: isInt(raw.reached, 0, REGIONS.length - 1) ? Math.max(raw.reached, raw.region) : raw.region,
+    region,
+    tier: moved ? TIERS : raw.tier,
+    growth: !moved && Number.isFinite(raw.growth) ? Math.min(0.99, Math.max(0, raw.growth)) : 0,
+    reached: isInt(raw.reached, 0, OLD_REGION_COUNT - 1) ? Math.max(Math.min(raw.reached, LAST), region) : region,
     done: raw.done === true,
     stats: { eaten: count(s.eaten), deaths: count(s.deaths), seconds: count(s.seconds), seen: Array.isArray(s.seen) ? s.seen.filter((x) => typeof x === 'string').slice(0, 200) : [] },
   };

@@ -13,7 +13,7 @@ export function makeEntity(g, type, tier, r, x, y, extra = {}) {
   return {
     id: nextId++, type, def, tier, r, x, y, vx: 0, vy: 0,
     ang: dir > 0 ? 0 : Math.PI, dir, phase: Math.random(), wander: rand(0, 10), turn: 0,
-    bites: 0, scare: 0, scared: 0, scaredAt: -99, reload: rand(0.6, 1.8), lock: 0,
+    scare: 0, scared: 0, scaredAt: -99, reload: rand(0.6, 1.8), lock: 0,
     variant: def.variants ? Math.floor(Math.random() * def.variants) : 0, age: 0, ...extra,
   };
 }

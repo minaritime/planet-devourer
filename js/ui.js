@@ -126,7 +126,7 @@ export function createUi(store, on, { unlockAll = false } = {}) {
       shown = {};
       document.documentElement.style.setProperty('--hue', spec.hue);
       $('hud').hidden = false;
-      $('hearts').replaceChildren(...Array.from({ length: spec.hp }, () => el('li')));
+      $('hearts').replaceChildren();
       $('abilityName').textContent = spec.ability.name;
     },
     updateHud(g) {
@@ -135,6 +135,9 @@ export function createUi(store, on, { unlockAll = false } = {}) {
       setText('sizeNum', num);
       setText('sizeUnit', unit);
       [...$('bar').children].forEach((seg, i) => seg.style.setProperty('--fill', i < g.tier ? 1 : i === g.tier ? g.growth.toFixed(3) : 0));
+      // 지역마다 최대 체력이 다르므로 칸 수가 바뀌면 다시 만든다
+      const max = g.maxHp();
+      if ($('hearts').children.length !== max) $('hearts').replaceChildren(...Array.from({ length: max }, () => el('li')));
       [...$('hearts').children].forEach((li, i) => li.classList.toggle('lost', i >= g.player.hp));
       const ready = Math.max(0, Math.min(1, 1 - g.player.cool / g.spec.ability.cooldown));
       $('abilityBtn').style.setProperty('--ready', ready.toFixed(3));

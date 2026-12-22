@@ -1,6 +1,6 @@
 import { REGIONS } from '../data/regions.js';
-import { SPECIES } from '../data/species.js';
-import { TIERS, IN_TIER_GROWTH, TIER_NEED, FOOD_POINTS, HURT_SAFE_SEC, HEAL_EVERY, tierRadius } from '../data/balance.js';
+import { SPECIES, maxHp, CLONE_SHARE } from '../data/species.js';
+import { TIERS, IN_TIER_GROWTH, TIER_NEED, FOOD_POINTS, HURT_SAFE_SEC, HEAL_EVERY, TIER_UP_HEAL, tierRadius } from '../data/balance.js';
 import { clearSprites } from '../draw/sprites.js';
 import { CHAIN_NODES, chainLength } from '../draw/player.js';
 import { clamp, damp } from '../util.js';
@@ -9,10 +9,8 @@ import { createEffects } from './effects.js';
 import { fillRegion, updateSpawns, placeOwner } from './spawner.js';
 import { updateEntities, updateShots, distanceTo } from './entities.js';
 import { updateMechanics } from './mechanics.js';
-import { movePlayer, useAbility, updateAbility, updateClones } from './abilities.js';
+import { movePlayer, useAbility, updateAbility, updateClones, dashInto } from './abilities.js';
 
-/** 분신이 먹은 것은 이만큼만 내 몫이 된다 */
-const CLONE_SHARE = 0.6;
 const SWALLOW_SEC = 1.5;
 const COCOON_SEC = 2.4;
 const GROW_SEC = 1.2;
@@ -31,7 +29,7 @@ export function createGame(start, env) {
     regionIndex: start.region, region: REGIONS[start.region],
     tier: 0, growth: 0, time: 0, phase: 'reveal', phaseT: 0,
     ents: [], shots: [], clones: [], owner: null, spawnT: 0,
-    alert: 0, lit: 0, heat: 0, flood: { on: false, t: 9, dir: 1 },
+    alert: 0, lit: 0, flood: { on: false, t: 9, dir: 1 },
     shake: 0, view: { w: 1280, h: 720 }, cam: { x: 0, y: 0, zoom: 1 }, scroll: { x: 0, y: 0 },
     stats: { eaten: 0, deaths: 0, seconds: 0, seen: [], ...start.stats },
     player: null, zoomKick: 1,
@@ -39,6 +37,9 @@ export function createGame(start, env) {
 
   g.canEat = (e) => e.tier <= g.tier && !(e.owner && g.tier < TIERS);
   g.refR = () => tierRadius(g.tier);
+  g.maxHp = () => maxHp(spec, g.regionIndex);
+  /** 부딪히면 잃는 체력: 지역의 포식자와 주인은 지역마다 다르고, 무는 먹이는 1 */
+  g.harmOf = (e) => (e.hazard || e.owner ? g.region.harm : 1);
   g.ceiling = () => {
     if (g.region.maze) return -ROWS * CELL;
     if (g.region.sky) return -(g.region.skyRoom ?? 20) * g.refR();
@@ -63,14 +64,14 @@ export function createGame(start, env) {
     const region = REGIONS[index];
     Object.assign(g, {
       regionIndex: index, region, tier, growth, ents: [], shots: [], clones: [], owner: null,
-      alert: 0, lit: 0, heat: 0, flood: { on: false, t: 9, dir: 1 }, phase: 'reveal', phaseT: 0, spawnT: 0,
+      alert: 0, lit: 0, flood: { on: false, t: 9, dir: 1 }, phase: 'reveal', phaseT: 0, spawnT: 0,
     });
     g.fx.clear();
     const r = tierRadius(tier) * (1 + IN_TIER_GROWTH * growth);
     const startY = region.maze ? -CELL * 1.5 : region.sky ? -r * 6 : region.ground ? -r * 11 : 0;
     g.player = {
       x: region.maze ? CELL * 0.5 : 0, y: startY, vx: 0, vy: 0, ang: 0, r, pushX: 0, pushY: 0,
-      hp: spec.hp, safe: 3, mouth: 0, bits: [], combo: 0, comboT: 0, cool: 0, act: 0, dashAng: 0, healCount: 0, chew: 0,
+      hp: maxHp(spec, index), safe: 3, mouth: 0, bits: [], combo: 0, comboT: 0, cool: 0, act: 0, dashAng: 0, healCount: 0, dashHit: false,
       chain: Array.from({ length: CHAIN_NODES }, (_, i) => ({ x: -i * r * 0.15, y: startY })),
     };
     g.cam = { x: g.player.x, y: g.player.y, zoom: targetZoom() };
@@ -86,21 +87,16 @@ export function createGame(start, env) {
     return px / tierRadius(g.tier);
   }
 
-  g.hurt = (x, y) => {
+  /** @param {number} dmg 잃는 체력. 무는 먹이와 총알은 1, 포식자와 주인은 지역마다 정한 값 */
+  g.hurt = (x, y, dmg = 1) => {
     const p = g.player;
     if (g.phase !== 'play' || p.safe > 0) return;
     const a = Math.atan2(p.y - y, p.x - x);
     p.vx += Math.cos(a) * g.refR() * 13;
     p.vy += Math.sin(a) * g.refR() * 13;
     p.safe = HURT_SAFE_SEC;
-    g.shake = 1;
-    if (g.clones.length) {
-      const c = g.clones.pop();
-      g.fx.burst(c.x, c.y, g.refR() * 0.6, spec.hue, 14);
-      g.sound.pop();
-      return;
-    }
-    p.hp -= 1;
+    g.shake = Math.min(1, 0.6 + dmg * 0.2);
+    p.hp -= dmg;
     p.combo = 0;
     g.fx.burst(p.x, p.y, p.r, spec.hue, 18, 6);
     g.sound.hurt();
@@ -114,38 +110,43 @@ export function createGame(start, env) {
     }
   };
 
-  /** 먹기. byClone 이면 분신이 먹은 것 */
-  g.eat = (e, byClone = null) => {
+  /** 먹기 */
+  g.eat = (e) => {
     const p = g.player;
-    // 군체는 입이 작아 자기만 한 먹이는 두 번에 나눠 먹는다
-    if (spec.id === 'colony' && !byClone && !e.owner && e.tier === g.tier && e.r > g.refR() * 0.66 && e.bites === 0) {
-      e.bites = 1;
-      e.r *= 0.72;
-      e.bitten = 0.3;
-      p.chew = 0.3;
-      g.fx.burst(e.x, e.y, e.r * 0.6, e.def.hue, 8);
-      g.sound.eat(0);
-      return;
-    }
     e.gone = true;
     if (e.owner) { startSwallow(e); return; }
-    const by = byClone ?? p;
+    for (let i = 0; i < 5; i++) g.fx.suck(e.x + (Math.random() - 0.5) * e.r * 1.6, e.y + (Math.random() - 0.5) * e.r * 1.6, p.x, p.y, e.r * 0.2, e.def.hue);
+    gain(e, 1, e.x, e.y);
+  };
+
+  /** 분체가 날라 온 먹이. 날라 오는 사이 단계가 올랐어도 문 때의 단계로 셈한다 */
+  g.deliver = (food) => {
+    const p = g.player;
+    for (let i = 0; i < 3; i++) g.fx.suck(p.x + (Math.random() - 0.5) * p.r * 2, p.y + (Math.random() - 0.5) * p.r * 2, p.x, p.y, p.r * 0.12, food.def.hue);
+    gain(food, CLONE_SHARE, p.x, p.y - p.r);
+  };
+
+  /** 분체를 내보낼 때 몸이 조금 줄어든다. 단계는 내려가지 않는다 */
+  g.spendGrowth = (amount) => { g.growth = Math.max(0, g.growth - amount); };
+
+  function gain(e, share, labelX, labelY) {
+    const p = g.player;
     const gap = Math.max(0, g.tier - e.tier);
     const points = FOOD_POINTS[Math.min(gap, FOOD_POINTS.length - 1)];
-    for (let i = 0; i < 5; i++) g.fx.suck(e.x + (Math.random() - 0.5) * e.r * 1.6, e.y + (Math.random() - 0.5) * e.r * 1.6, by.x, by.y, e.r * 0.2, e.def.hue);
     p.mouth = 1;
     p.bits = [...p.bits, { hue: e.def.hue, life: 1 }].slice(-7);
     p.combo += 1;
     p.comboT = 2.2;
-    p.healCount += gap <= 1 ? 1 : 0.3;
-    if (p.healCount >= HEAL_EVERY && p.hp < spec.hp) { p.hp += 1; p.healCount = 0; g.sound.heal(); }
+    // 같은 단계 먹이만 체력을 채운다. 작은 먹이를 쓸어 담으며 버티지 못하게
+    if (gap === 0) p.healCount += 1;
+    if (p.healCount >= HEAL_EVERY && p.hp < g.maxHp()) { p.hp += 1; p.healCount = 0; g.sound.heal(); }
     g.raiseAlert(e.def.person ? 0.2 : 0.09);
     g.sound.eat(p.combo);
     const isNew = !g.stats.seen.includes(e.type);
     g.stats = { ...g.stats, eaten: g.stats.eaten + 1, seen: isNew ? [...g.stats.seen, e.type] : g.stats.seen };
-    if (isNew) g.fx.label(e.x, e.y - e.r, e.def.name);
-    addGrowth(byClone ? points * CLONE_SHARE : points);
-  };
+    if (isNew) g.fx.label(labelX, labelY - e.r, e.def.name);
+    addGrowth(points * share);
+  }
 
   function addGrowth(points) {
     if (g.tier >= TIERS) return;
@@ -154,7 +155,7 @@ export function createGame(start, env) {
     g.tier += 1;
     g.growth = 0;
     const p = g.player;
-    p.hp = spec.hp;
+    p.hp = Math.min(g.maxHp(), p.hp + Math.ceil(g.maxHp() * TIER_UP_HEAL));
     p.safe = Math.max(p.safe, 1.2);
     g.fx.ring(p.x, p.y, p.r, spec.hue, 5);
     g.fx.burst(p.x, p.y, p.r, spec.hue, 26, 9);
@@ -243,11 +244,13 @@ export function createGame(start, env) {
       const d = distanceTo(e, mouthX, mouthY);
       if (g.canEat(e)) {
         food = Math.min(food, d - e.r);
-        if (d < reach + e.r * 0.35 && !(e.bitten > 0)) { g.eat(e); if (g.phase !== 'play') return; }
-      } else if (e.def.bite || (e.owner && e.type === 'sun')) {
+        if (d < reach + e.r * 0.35) { g.eat(e); if (g.phase !== 'play') return; }
+      } else if (e.def.bite || e.def.gun) {
         const body = distanceTo(e, p.x, p.y);
+        if (p.act > 0 && body < p.r * 0.9 + e.r * 0.8) dashInto(g, e);
+        if (!e.def.bite) continue;
         threat = Math.min(threat, body - e.r);
-        if (body < p.r * 0.72 + e.r * 0.72 && e.scare <= 0 && !(spec.id === 'flagellate' && p.act > 0)) g.hurt(e.x, e.y);
+        if (body < p.r * 0.72 + e.r * 0.72 && e.scare <= 0) g.hurt(e.x, e.y, g.harmOf(e));
       }
     }
     const want = food < p.r * 1.7 ? 0.75 : 0;
@@ -282,7 +285,6 @@ export function createGame(start, env) {
     if (cur !== p) return;
     p.r = damp(p.r, tierRadius(Math.min(g.tier, TIERS)) * (1 + IN_TIER_GROWTH * g.growth), 5, dt);
     p.safe -= dt;
-    p.chew -= dt;
     p.cool -= step;
     p.comboT -= step;
     if (p.comboT <= 0) p.combo = 0;

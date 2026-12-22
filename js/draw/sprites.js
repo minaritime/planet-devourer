@@ -3,9 +3,8 @@ import { createPen } from './pen.js';
 import { seaArt } from './sea.js';
 import { sewerArt } from './sewer.js';
 import { cityArt } from './city.js';
-import { spaceArt } from './space.js';
 
-const ART = { ...seaArt, ...sewerArt, ...cityArt, ...spaceArt };
+const ART = { ...seaArt, ...sewerArt, ...cityArt };
 const FRAMES = 10;
 const MOVING_STATIC = new Set(['tower', 'stall']);
 const CAR_HUES = [205, 350, 48, 150];

@@ -12,7 +12,12 @@ export const TIER_NEED = [28, 34, 40, 44];
 export const FOOD_POINTS = [1, 0.4, 0.15, 0.05];
 /** 기본 이동 빠르기: 초당 내 반지름의 몇 배 */
 export const PLAYER_SPEED = 7.6;
-export const HURT_SAFE_SEC = 1.6;
+/** 맞은 뒤 다시 맞지 않는 시간 */
+export const HURT_SAFE_SEC = 1;
+/** 단계가 오르면 최대 체력의 이만큼을 채운다 */
+export const TIER_UP_HEAL = 0.5;
+/** 유도 미사일에 맞으면 잃는 체력. 보통 총알은 1 */
+export const MISSILE_DMG = 3;
 /** 먹이를 이만큼 먹을 때마다 체력 하나 회복 */
 export const HEAL_EVERY = 9;
 export const POPULATION = 52;

@@ -1,11 +1,15 @@
 import { angleDiff, clamp, damp, rand } from '../util.js';
 import { pushOut } from './maze.js';
 import { railHeight } from './spawner.js';
+import { hunt, digesting } from './hunt.js';
+import { MISSILE_DMG } from '../data/balance.js';
+import { CLONE_SIZE as CLONE_R } from '../data/species.js';
 
 const SIGHT = 10;
 const CHASE_SPEED = 5.1;
 const CHASE_TIME = 7;
 const REST_TIME = 3.5;
+const HELD_SLOW = 0.35;
 
 const steer = (e, angle, rate, dt) => { e.ang += clamp(angleDiff(e.ang, angle), -rate * dt, rate * dt); };
 const toward = (e, vx, vy, rate, dt) => { e.vx = damp(e.vx, vx, rate, dt); e.vy = damp(e.vy, vy, rate, dt); };
@@ -22,6 +26,14 @@ function swim(g, e, dt, R) {
   if (e.scare > 0) {
     goal = Math.atan2(-dy, -dx);
     speed = 7.5 * R;
+  } else if (e.def.hunts && !e.owner) {
+    const h = hunt(g, e, dt, R, e.lock >= 0);
+    if (h) {
+      goal = h.goal;
+      speed = Math.max(speed, h.speed);
+      // 나를 끝없이 따라오면 피할 재미가 없다. 쫓은 시간이 길면 잠깐 쉰다
+      if (h.player) { e.lock += dt; if (e.lock > CHASE_TIME) e.lock = -REST_TIME; }
+    } else if (digesting(e)) speed *= 0.5;
   } else if (!edible && e.def.bite && near && g.phase === 'play' && e.lock >= 0) {
     // 쫓다가 지치면 쉰다. 끝없이 따라오면 피할 재미가 없다
     e.lock += dt;
@@ -135,15 +147,6 @@ const MOVES = {
     e.ang = e.dir > 0 ? 0 : Math.PI;
     toward(e, e.dir * e.def.sp * R * (e.scare > 0 ? 2 : 1), Math.sin(g.time * 0.4) * R * 0.4, 2, dt);
   },
-  orbit(g, e, dt, R) {
-    toward(e, e.dir * e.def.sp * R * (g.canEat(e) || !e.owner ? 1 : 0.7), Math.sin(g.time * 0.6 + e.id) * R * 0.4, 1.5, dt);
-    e.ang = e.dir > 0 ? 0 : Math.PI;
-  },
-  planet(g, e, dt, R) {
-    const s = g.owner ?? { x: 0, y: 0 };
-    const a = Math.atan2(e.y - s.y, e.x - s.x) + Math.PI / 2;
-    toward(e, Math.cos(a) * e.def.sp * R, Math.sin(a) * e.def.sp * R, 1, dt);
-  },
   fixed(g, e) { e.vx = 0; e.vy = 0; },
 };
 
@@ -157,10 +160,12 @@ export function updateEntities(g, dt, R) {
     e.age += dt;
     e.phase += dt * (e.scare > 0 ? 2.4 : 1.1);
     if (e.scare > 0) e.scare -= dt;
-    if (e.bitten > 0) e.bitten -= dt;
     MOVES[e.def.move](g, e, dt, R);
-    e.x += (e.vx + (e.pushX ?? 0)) * dt;
-    e.y += (e.vy + (e.pushY ?? 0)) * dt;
+    // 아메바의 흡입에 붙잡히면 느려진다
+    const held = e.held > 0 ? HELD_SLOW : 1;
+    if (e.held > 0) e.held -= dt;
+    e.x += (e.vx * held + (e.pushX ?? 0)) * dt;
+    e.y += (e.vy * held + (e.pushY ?? 0)) * dt;
     e.pushX = 0;
     e.pushY = 0;
     if (mazy) {
@@ -192,7 +197,15 @@ export function updateShots(g, dt, R) {
     if (Math.hypot(s.x - p.x, s.y - p.y) < p.r * 0.8 + s.r) {
       s.life = 0;
       g.fx.burst(s.x, s.y, R * 0.5, 30, 8);
-      g.hurt(s.x, s.y);
+      g.hurt(s.x, s.y, s.homing ? MISSILE_DMG : 1);
+      continue;
+    }
+    const clone = g.clones.find((c) => !c.dead && Math.hypot(s.x - c.x, s.y - c.y) < R * CLONE_R + s.r);
+    if (clone) {
+      s.life = 0;
+      clone.dead = true;
+      g.fx.burst(clone.x, clone.y, R * 0.6, g.spec.hue, 14);
+      g.sound.pop();
     }
   }
   g.shots = g.shots.filter((s) => s.life > 0);

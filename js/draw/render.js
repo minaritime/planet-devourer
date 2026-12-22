@@ -2,11 +2,12 @@ import { TAU, clamp, rand, smooth } from '../util.js';
 import { hsl } from './pen.js';
 import { sprite } from './sprites.js';
 import { drawPlayer, drawMini, drawCocoon } from './player.js';
-import { drawBackdrop, drawEarth, drawGround, brickPattern } from './background.js';
+import { drawBackdrop, drawGround, brickPattern } from './background.js';
 import { ventsNear, lampsNear, currentAt } from '../game/mechanics.js';
 import { wallsIn } from '../game/maze.js';
 import { railHeight } from '../game/spawner.js';
 import { facesDir } from '../game/entities.js';
+import { CLONE_SIZE } from '../data/species.js';
 
 const LARGE_ON_SCREEN = 78;
 const glows = new Map();
@@ -29,7 +30,7 @@ function glow(hue) {
 
 const modeOf = (g, e) => {
   if (g.canEat(e)) return 'food';
-  return e.def.bite || e.type === 'sun' ? 'danger' : 'locked';
+  return e.def.bite ? 'danger' : 'locked';
 };
 
 function drawEntity(c, g, e, extra = {}) {
@@ -38,11 +39,11 @@ function drawEntity(c, g, e, extra = {}) {
   const half = s.half * e.r;
   c.save();
   c.translate(e.x, e.y);
-  if (facesDir(e) || e.def.move === 'static' || e.def.move === 'pass' || e.def.move === 'orbit') {
+  if (facesDir(e) || e.def.move === 'static' || e.def.move === 'pass') {
     if (e.dir < 0 && e.def.move !== 'static') c.scale(-1, 1);
     if (e.def.move === 'fly' || e.def.move === 'hover') c.rotate(clamp(Math.abs(e.vx) / (g.refR() * 14), 0, 0.25));
   } else if (['planet', 'drift', 'fixed', 'float'].includes(e.def.move)) {
-    if (e.def.move === 'drift' && e.type !== 'blackhole') c.rotate(e.wander * 0.3);
+    if (e.def.move === 'drift') c.rotate(e.wander * 0.3);
   } else if (e.def.upright || e.type === 'octopus') {
     if (Math.cos(e.ang) < 0) c.scale(-1, 1);
   } else {
@@ -116,13 +117,6 @@ function worldBack(c, g) {
       g2.addColorStop(0, '#221636'); g2.addColorStop(0.4, '#45305f'); g2.addColorStop(1, '#170e26');
       c.fillStyle = g2; c.fillRect(i * 1100 - 48, y + 58, 96, -y - 58);
       c.fillRect(i * 1100 - 120, y + 50, 240, 40);
-    }
-  }
-  if (region.mech === 'solar' && g.owner) {
-    c.lineWidth = 1.3 * thin;
-    for (let i = 1; i < 14; i++) {
-      c.strokeStyle = `hsl(38 90% 70% / ${0.17 - i * 0.008})`;
-      c.beginPath(); c.arc(g.owner.x, g.owner.y, g.owner.r * (1.4 + i * 1.05), 0, TAU); c.stroke();
     }
   }
 }
@@ -261,7 +255,6 @@ export function render(c, g, dpr) {
   const { cam } = g;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawBackdrop(c, g);
-  if (g.region.id === 'orbit') drawEarth(c, g);
 
   const jolt = g.shake * 9;
   c.save();
@@ -271,7 +264,7 @@ export function render(c, g, dpr) {
   worldBack(c, g);
   if (g.region.maze) drawWalls(c, g);
   c.restore();
-  if (g.region.ground && g.region.id !== 'orbit') drawGround(c, g);
+  if (g.region.ground) drawGround(c, g);
 
   c.save();
   c.translate(w / 2 + rand(-1, 1) * jolt, h / 2 + rand(-1, 1) * jolt);
@@ -290,20 +283,20 @@ export function render(c, g, dpr) {
   if (g.phase === 'swallow') drawEntity(c, g, g.swallowed, { mode: 'food', alpha: 1, spin: g.swallowed.spin });
   drawParticles(c, g);
   for (const k of g.clones) {
-    c.save(); c.translate(k.x, k.y); const s = g.refR() * 0.42; c.scale(s, s);
-    c.globalAlpha = clamp(k.life, 0, 1);
-    drawMini(c, { t: g.time + k.seed, ang: Math.atan2(k.vy, k.vx) });
+    const ang = Math.atan2(k.vy, k.vx);
+    c.save(); c.translate(k.x, k.y); const s = g.refR() * CLONE_SIZE; c.scale(s, s);
+    drawMini(c, { t: g.time + k.seed, ang });
+    // 물고 오는 먹이는 분체 앞에 작게 매단다
+    if (k.carry) {
+      c.fillStyle = hsl(k.carry.def.hue, 80, 62, 0.95);
+      c.beginPath(); c.arc(Math.cos(ang) * 1.05, Math.sin(ang) * 1.05, 0.55, 0, TAU); c.fill();
+    }
     c.restore();
   }
   drawHero(c, g);
   c.restore();
 
   if (g.region.mech === 'vent') drawDarkness(c, g);
-  if (g.heat > 0) {
-    const v = c.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, w * 0.62);
-    v.addColorStop(0, 'rgba(255,90,0,0)'); v.addColorStop(1, `rgba(255,70,0,${g.heat * 0.6})`);
-    c.fillStyle = v; c.fillRect(0, 0, w, h);
-  }
   drawLabels(c, g);
   drawOwnerArrow(c, g);
   if (g.phase === 'cocoon' && g.bigChange) whiten(c, w, h, smooth((g.phaseT - 1.9) / 0.5));

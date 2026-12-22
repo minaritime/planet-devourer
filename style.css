@@ -72,9 +72,11 @@ button { cursor: pointer; border: 0; background: none; }
 .bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: clamp(190px, 21vw, 320px); }
 .bar i { height: 9px; border-radius: 3px; background: rgba(0, 0, 0, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); overflow: hidden; }
 .bar i::after { content: ""; display: block; height: 100%; background: hsl(var(--hue) 100% 72%); transform-origin: left; transform: scaleX(var(--fill, 0)); }
-.hearts { display: flex; gap: 6px; margin-top: 12px; }
-.hearts li { width: 17px; height: 17px; border-radius: 50%; background: hsl(var(--hue) 100% 74%); box-shadow: 0 0 10px hsl(var(--hue) 100% 60%), inset -3px -3px 5px hsl(var(--hue) 90% 32%); transition: transform 250ms var(--out), opacity 250ms; }
-.hearts li.lost { opacity: 0.22; transform: scale(0.6); box-shadow: none; }
+.hearts { display: flex; gap: 3px; width: 190px; height: 12px; margin-top: 12px; padding: 2px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px rgba(210, 235, 255, 0.14); }
+.hearts li { flex: 1; border-radius: 3px; background: hsl(var(--hue) 100% 70%); box-shadow: 0 0 8px hsl(var(--hue) 100% 55% / 0.7); transition: opacity 250ms, background 250ms; }
+.hearts li:first-child { border-radius: 6px 3px 3px 6px; }
+.hearts li:last-child { border-radius: 3px 6px 6px 3px; }
+.hearts li.lost { opacity: 0.16; box-shadow: none; background: hsl(var(--hue) 30% 70%); }
 .alert { position: absolute; top: clamp(16px, 2.8vh, 32px); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 6px; font-weight: 800; color: hsl(354 100% 76%); }
 .alert span { margin-right: 4px; }
 .alert i { width: 26px; height: 8px; transform: skewX(-18deg); background: rgba(0, 0, 0, 0.5); box-shadow: inset 0 0 0 1px rgba(255, 120, 130, 0.45); }

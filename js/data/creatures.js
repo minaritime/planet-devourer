@@ -1,7 +1,8 @@
 /**
  * hue: 색, move: 움직임, sp: 빠르기(초당 내 반지름의 몇 배), bite: 닿으면 다친다,
  * sit: 땅에서 몸 중심까지, ax/ay: 가로/세로로 긴 몸의 절반 길이, ext: 그림이 차지하는 절반 크기,
- * group: 무리 수, flee: 도망, gun: 쏘는 무기, person: 경보가 크게 오르는 먹이
+ * group: 무리 수, flee: 도망, gun: 쏘는 무기, person: 경보가 크게 오르는 먹이,
+ * hunts: 자기보다 작은 먹이와 분체를 사냥하는 포식자
  */
 export const CREATURES = {
   // 심해
@@ -12,7 +13,7 @@ export const CREATURES = {
   amphipod: { name: '옆새우', hue: 330, move: 'swim', sp: 3.4, bite: true, ext: 1.9 },
   jelly: { name: '작은 해파리', hue: 212, move: 'float', sp: 1.4, bite: true, ext: 2.3 },
   shrimp: { name: '심해 새우', hue: 12, move: 'swim', sp: 2.2, bite: true, ext: 2.4 },
-  angler: { name: '아귀', hue: 225, move: 'swim', sp: 2.8, bite: true, ext: 1.9 },
+  angler: { name: '아귀', hue: 225, move: 'swim', sp: 2.8, bite: true, hunts: true, ext: 1.9 },
   // 바다
   fry: { name: '새끼 물고기', hue: 50, move: 'school', sp: 2.6, group: 7, flee: true },
   anchovy: { name: '멸치', hue: 205, move: 'school', sp: 3.2, bite: true, group: 4, ax: 0.5 },
@@ -21,7 +22,7 @@ export const CREATURES = {
   mackerel: { name: '고등어', hue: 220, move: 'swim', sp: 4, bite: true, ax: 0.5, ext: 2.1 },
   squid: { name: '오징어', hue: 345, move: 'swim', sp: 3.4, bite: true, ax: 0.5, ext: 2.4 },
   octopus: { name: '문어', hue: 355, move: 'swim', sp: 2, bite: true, ext: 2.2 },
-  shark: { name: '상어', hue: 210, move: 'swim', sp: 3.6, bite: true, ax: 1, ext: 2.6 },
+  shark: { name: '상어', hue: 210, move: 'swim', sp: 3.6, bite: true, hunts: true, ax: 1, ext: 2.6 },
   whale: { name: '고래', hue: 215, move: 'pass', sp: 2, bite: true, ax: 1.3, ext: 3 },
   // 하수구
   roach: { name: '바퀴벌레', hue: 25, move: 'swim', sp: 2.8, group: 3, flee: true },
@@ -60,32 +61,4 @@ export const CREATURES = {
   tank: { name: '전차', hue: 75, move: 'gunner', sp: 2, bite: true, sit: 0.6, ax: 0.3, ext: 2, gun: { every: 2.6, speed: 9.5, range: 20 } },
   jet: { name: '전투기', hue: 205, move: 'strafe', sp: 11, ext: 2, gun: { every: 1.3, speed: 6.5, range: 20, homing: true } },
   tower: { name: '가장 높은 탑', hue: 200, move: 'static', sit: 2.6, ay: 1.7, ext: 3 },
-  // 지구 궤도
-  satellite: { name: '인공위성', hue: 205, move: 'orbit', sp: 1.6, ext: 2 },
-  station: { name: '우주 정거장', hue: 188, move: 'orbit', sp: 1.2, ext: 2.2 },
-  meteor: { name: '운석', hue: 22, move: 'orbit', sp: 4.4, bite: true, ext: 2.4 },
-  asteroid: { name: '소행성', hue: 32, move: 'orbit', sp: 3, bite: true },
-  bigAsteroid: { name: '거대 소행성', hue: 265, move: 'orbit', sp: 2.4, bite: true },
-  moon: { name: '달', hue: 220, move: 'orbit', sp: 0.8, bite: true, ext: 1.5 },
-  warship: { name: '우주 함선', hue: 205, move: 'hover', sp: 3, ext: 2.3, bite: true, ax: 0.6, gun: { every: 2.4, speed: 12, range: 20 } },
-  // 태양계
-  pluto: { name: '명왕성', hue: 28, move: 'planet', sp: 1.2 },
-  mercury: { name: '수성', hue: 30, move: 'planet', sp: 2.6, bite: true },
-  venus: { name: '금성', hue: 42, move: 'planet', sp: 2.2, bite: true },
-  earth: { name: '지구', hue: 208, move: 'planet', sp: 2, bite: true },
-  mars: { name: '화성', hue: 12, move: 'planet', sp: 2, bite: true },
-  uranus: { name: '천왕성', hue: 180, move: 'planet', sp: 1.7, bite: true, ext: 1.9 },
-  neptune: { name: '해왕성', hue: 222, move: 'planet', sp: 1.7, bite: true },
-  saturn: { name: '토성', hue: 44, move: 'planet', sp: 1.5, bite: true, ext: 2.5 },
-  jupiter: { name: '목성', hue: 26, move: 'planet', sp: 1.5, bite: true },
-  sun: { name: '태양', hue: 38, move: 'fixed', ext: 2.4 },
-  rival: { name: '다른 행성 포식자', hue: 350, move: 'swim', sp: 4.2, bite: true, ax: 0.4, ext: 2.4 },
-  // 우주
-  dwarf: { name: '작은 별', hue: 18, move: 'drift', sp: 0.7, ext: 2, group: 2 },
-  giant: { name: '거대한 별', hue: 8, move: 'drift', sp: 0.9, bite: true, ext: 2 },
-  nebula: { name: '작은 성운', hue: 175, move: 'drift', sp: 0.8, ext: 1.9 },
-  bigNebula: { name: '큰 성운', hue: 310, move: 'drift', sp: 0.7, ext: 2 },
-  cluster: { name: '성단', hue: 215, move: 'drift', sp: 0.8, ext: 1.8 },
-  galaxy: { name: '은하', hue: 230, move: 'fixed', ext: 2.6 },
-  blackhole: { name: '블랙홀', hue: 24, move: 'drift', sp: 0.5, bite: true, ext: 2.6 },
 };
