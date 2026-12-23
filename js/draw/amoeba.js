@@ -1,6 +1,6 @@
 import { TAU } from '../util.js';
-import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
-import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
+import { blobPath, curvePath, oval, circle, poly, hsl } from './pen.js';
+import { monsterFish } from './monsterFish.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -32,92 +32,6 @@ function drop(p, v) {
   p.dot(nx + 0.04, 0.1, 0.12, hsl(v.hue + 60, 100, 82), 0.2);
   const eyes = v.grow > 0.55 ? [[0.42, -0.3, 0.2], [0.12, -0.56, 0.12]] : [[0.4, -0.26, 0.21]];
   for (const [x, y, r] of eyes) p.eye(x, y, r);
-}
-
-/** 입꼬리(경첩). 아래턱은 여기를 중심으로 돌아간다 */
-const HINGE = [-0.05, 0.1];
-
-/** 큰 입을 가진 몸. 바다에서는 물고기, 도시에서는 괴수가 된다 */
-function maw(p, v, o) {
-  const open = 0.16 + v.mouth * 0.62 + v.act * 0.3;
-  const wag = sin(v.t * 5);
-  if (o.legs) {
-    for (let i = 0; i < o.legs; i++) {
-      const x0 = 0.3 - (i / (o.legs - 1)) * 1.1;
-      const pts = [];
-      for (let j = 0; j <= 6; j++) {
-        const u = j / 6;
-        pts.push([x0 - u * 0.35 + sin(v.t * 4 + i * 1.3 + u * 3) * 0.2 * u, 0.55 + u * (0.95 + 0.15 * sin(i * 2))]);
-      }
-      p.body((c) => blobPath(c, ribbon(pts, (u) => 0.17 * (1 - u) + 0.03)), { y: 1, r: 0.8, w: 0.04 });
-    }
-  }
-  const tail = [];
-  for (let j = 0; j <= 8; j++) { const u = j / 8; tail.push([-0.6 - u * o.tail, sin(v.t * 5 - u * 3) * 0.28 * u]); }
-  const [tx, ty] = tail[8];
-  p.body(poly([tx + 0.2, ty], [tx - 0.5, ty - 0.52 + wag * 0.1], [tx - 0.25, ty], [tx - 0.5, ty + 0.52 + wag * 0.1]), { x: tx, y: ty, r: 0.6, h: v.hue + 30, w: 0.045 });
-  p.body((c) => blobPath(c, ribbon(tail, (u) => 0.58 * (1 - u) + 0.07)), { x: -1, r: 1 });
-  for (let i = 0; i < o.spikes; i++) {
-    const a = -PI * 0.4 - (i / Math.max(1, o.spikes - 1)) * PI * 0.52;
-    const len = o.spikeLen * (1 + 0.3 * sin(i * 1.9));
-    p.body(poly([cos(a - 0.1) * 0.9, sin(a - 0.1) * 0.86], [cos(a - 0.14) * (1 + len), sin(a - 0.14) * (0.95 + len)], [cos(a + 0.12) * 0.9, sin(a + 0.12) * 0.86]), { x: cos(a), y: sin(a), r: 0.4, h: v.hue + 30, w: 0.04 });
-  }
-  // 가슴지느러미
-  p.body((c) => blobPath(c, [[-0.2, 0.35], [-0.55, 0.62 + wag * 0.06], [-0.78, 0.5 + wag * 0.08], [-0.45, 0.3]]), { x: -0.45, y: 0.45, r: 0.4, h: v.hue + 30, w: 0.035 });
-
-  const snout = [1.12, -0.08 - open * 0.12];
-  const up = [HINGE, [0.55, 0.05], snout];
-  const jawA = open * 0.72;
-  const turn = turnAround(HINGE, jawA);
-  // 턱 앞쪽은 단단히 같이 돌고, 목 아래만 늘어난다
-  const skin = stretchAround(HINGE, jawA, -0.3, 0.3);
-  // 아래턱이 위턱보다 조금 앞으로 나온 주걱턱
-  const low = [HINGE, [0.55, 0.12], [1.16, 0.02]].map(turn);
-  const chin = [[1.24, 0.26], [0.92, 0.5]].map(turn);
-  const throat = [[0.35, 0.72], [-0.1, 0.7]].map(skin);
-  mouthInside(p, up, low, v.hue);
-
-  // 머리, 몸, 아래턱을 한 윤곽선으로: 위 잇몸 → 주둥이 → 이마 → 등 → 배 → 목 → 턱끝 → 아래 잇몸
-  p.body((c) => {
-    c.moveTo(...HINGE); c.quadraticCurveTo(...up[1], ...snout);
-    c.quadraticCurveTo(1.16, -0.46 - open * 0.08, 0.74, -0.74);
-    c.quadraticCurveTo(0.2, -1.06, -0.45, -0.88);
-    c.quadraticCurveTo(-1.06, -0.6, -1.03, -0.02);
-    c.quadraticCurveTo(-0.96, 0.64, -0.44, 0.76);
-    c.quadraticCurveTo(-0.28, 0.8, ...throat[1]);
-    c.quadraticCurveTo(...throat[0], ...chin[1]);
-    c.quadraticCurveTo(...chin[0], ...low[2]);
-    c.quadraticCurveTo(...low[1], ...HINGE);
-    c.closePath();
-  }, { r: 1.15, w: 0.065 });
-  // 이빨: 뿌리는 제 턱 속에 숨고, 끝은 반대쪽 턱 위로 겹친다
-  teethAlong(p, low, { n: o.teeth - 1, size: 0.15, fangs: [o.teeth - 3], side: -1, shift: 0.5 });
-  teethAlong(p, up, { n: o.teeth, size: 0.18, fangs: [o.teeth - 2], side: 1 });
-  // 턱뼈 선: 입꼬리에서 턱끝 아래로 희미하게
-  p.line((c) => { const a = turn([0.1, 0.32]); const m = turn([0.6, 0.42]); const e = turn([1.05, 0.3]); c.moveTo(...a); c.quadraticCurveTo(...m, ...e); }, { color: hsl(v.hue, 70, 28, 0.55), w: 0.03, glow: 0 });
-  // 배 쪽 밝은 띠, 등 비늘, 아가미
-  p.fill((c) => c.ellipse(-0.42, 0.42, 0.52, 0.24, -0.15, 0, TAU), hsl(v.hue + 20, 90, 80, 0.22));
-  for (let i = 0; i < 9; i++) {
-    const x = -0.75 + (i % 5) * 0.24 + (i > 4 ? 0.12 : 0);
-    const y = -0.55 + (i > 4 ? 0.2 : 0);
-    p.line((c) => c.arc(x, y, 0.1, 0.2, PI - 0.2), { color: hsl(v.hue, 100, 82, 0.28), w: 0.025, glow: 0 });
-  }
-  for (let i = 0; i < 3; i++) {
-    const x = -0.12 - i * 0.13;
-    p.line((c) => { c.moveTo(x + 0.06, -0.3); c.quadraticCurveTo(x - 0.06, 0.05, x + 0.04, 0.38); }, { color: hsl(v.hue, 70, 28, 0.75), w: 0.035, glow: 0 });
-  }
-  p.dot(1.02, -0.32 - open * 0.1, 0.035, hsl(v.hue, 70, 22), 0);
-
-  swallowed(p, v, 0.45);
-  for (let i = 0; i < o.dots; i++) p.dot(-0.7 + i * 0.17, -0.2 + 0.1 * sin(i * 1.4), 0.045, hsl(v.hue, 100, 80), 0);
-  for (const [x, y, r] of o.eyes) {
-    p.eye(x, y - open * 0.08, r);
-  }
-  if (o.lure) {
-    const bob = sin(v.t * 3) * 0.06;
-    p.line((c) => { c.moveTo(0.45, -0.85); c.bezierCurveTo(0.6, -1.5, 1.2, -1.5, 1.35, -1.05 + bob); }, { w: 0.045 });
-    p.dot(1.35, -1.0 + bob, 0.11, hsl(v.hue + 60, 100, 80), 0.4);
-  }
 }
 
 function allMouth(p, v) {
@@ -175,11 +89,12 @@ function livingHole(p, v) {
 
 export function drawAmoeba(p, v, form) {
   if (form === 0) return drop(p, v);
+  // 바다와 하수구에서는 괴물 물고기, 사람 사는 곳에서는 다리로 걷는 괴물 물고기
   if (form === 1) {
-    return maw(p, v, { tail: 1 + v.sub * 0.2, spikes: 2 + v.sub * 2, spikeLen: 0.28, teeth: 4 + (v.sub > 1), dots: 5, legs: v.sub ? 3 : 0, lure: v.sub > 1, eyes: v.sub ? [[0.34, -0.55, 0.19], [0.02, -0.7, 0.12]] : [[0.34, -0.52, 0.2]] });
+    return monsterFish(p, v, { spikes: 4 + v.sub, spikeLen: 0.3 + v.sub * 0.06, teeth: 4 + (v.sub > 1), dots: 4 + v.sub, plates: 0, legs: 0, lure: v.sub > 1, extraEyes: [] });
   }
   if (form === 2) {
-    return maw(p, v, { tail: 1.3, spikes: 5 + v.sub * 2, spikeLen: 0.42 + v.sub * 0.12, teeth: 5 + (v.sub > 1), dots: 6, legs: 4 + v.sub, lure: true, eyes: [[0.4, -0.52, 0.17], [0.1, -0.68, 0.13], [-0.18, -0.72, 0.1], ...(v.sub > 1 ? [[-0.42, -0.62, 0.08]] : [])] });
+    return monsterFish(p, v, { spikes: 7 + v.sub, spikeLen: 0.45 + v.sub * 0.1, teeth: 5 + (v.sub > 1), dots: 7, plates: 2 + v.sub, legs: 2 + (v.sub > 0 ? 2 : 0), lure: true, extraEyes: [[0.36, -0.52, 0.07], [0.18, -0.6, 0.055], ...(v.sub > 1 ? [[0.0, -0.66, 0.045]] : [])] });
   }
   if (form === 3) return allMouth(p, v);
   return livingHole(p, v);

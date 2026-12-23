@@ -71,7 +71,7 @@ export function mouthInside(p, up, low, hue) {
  * 잇몸선을 따라 이빨을 심는다. side 는 이빨이 자라는 쪽(진행 방향 기준 1: 오른쪽, -1: 왼쪽).
  * 앞쪽 이빨일수록 크고, fangs 번째 이빨은 송곳니로 더 길다. 이빨 끝은 목구멍 쪽으로 조금 휜다.
  */
-export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [], side, shift = 0 }) {
+export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [], fangScale = 1.75, side, shift = 0 }) {
   const { c } = p;
   // 잇몸선 바깥(제 턱 쪽)은 잘라 내서 뿌리는 턱 속에 숨고, 이빨 끝은 반대쪽 턱 위로 겹쳐 보인다
   const a = gumAt(gum, 0);
@@ -93,7 +93,7 @@ export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [],
     const q = gumAt(gum, u);
     const nx = -q.ty * side;
     const ny = q.tx * side;
-    const k = size * (0.65 + 0.55 * u) * (fangs.includes(i) ? 1.75 : 1);
+    const k = size * (0.65 + 0.55 * u) * (fangs.includes(i) ? fangScale : 1);
     const bw = k * (fangs.includes(i) ? 0.36 : 0.42);
     // 뿌리는 잇몸선 밖으로 조금 넘겨 잘린 자리가 보이지 않게 한다
     const rx = q.x - nx * k * 0.2;
