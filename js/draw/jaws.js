@@ -14,6 +14,15 @@ export const turnAround = (h, a) => {
   return ([x, y]) => [h[0] + (x - h[0]) * c - (y - h[1]) * s, h[1] + (x - h[0]) * s + (y - h[1]) * c];
 };
 
+/**
+ * 턱 밑 살갗처럼 늘어나는 돌림: 앞쪽(x1 이상)은 턱과 함께 다 돌고, 뒤쪽(x0 이하)은 거의 그대로다.
+ * 몸과 아래턱을 한 윤곽선으로 그릴 때 목 아래가 접히지 않게 한다.
+ */
+export const stretchAround = (h, a, x0, x1) => ([x, y]) => {
+  const w = Math.min(1, Math.max(0, (x - x0) / (x1 - x0)));
+  return turnAround(h, a * w)([x, y]);
+};
+
 /** 잇몸선 위 u(0~1) 자리와 진행 방향 */
 export function gumAt([a, b, c], u) {
   const m = 1 - u;
@@ -75,10 +84,11 @@ export function gumLine(p, gum, w = 0.05) {
  * 잇몸선을 따라 이빨을 심는다. side 는 이빨이 자라는 쪽(진행 방향 기준 1: 오른쪽, -1: 왼쪽).
  * 앞쪽 이빨일수록 크고, fangs 번째 이빨은 송곳니로 더 길다. 이빨 끝은 목구멍 쪽으로 조금 휜다.
  */
-export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [], side }) {
+export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [], side, shift = 0 }) {
   const { c } = p;
   for (let i = 0; i < n; i++) {
-    const u = from + (to - from) * (n === 1 ? 1 : i / (n - 1));
+    // shift 0.5 면 이빨 사이사이에 놓여 위아래가 엇갈려 맞물린다
+    const u = from + (to - from) * (n === 1 ? 1 : (i + shift) / (n - 1 + shift * 2));
     const q = gumAt(gum, u);
     const nx = -q.ty * side;
     const ny = q.tx * side;

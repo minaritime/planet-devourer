@@ -19,6 +19,7 @@
 | 뒷골목 탑뷰: 차선 주행, 경찰 시야와 추적 | `js/game/topdown.js` |
 | 하수구: 물, 통로(한 줄), 배수관, 장어, 왜가리 | `js/game/sewer.js` |
 | 걷기, 점프(우클릭, W), 공중 한 번 더 | `js/game/walk.js` |
+| 주인공 입(경첩식 아래턱, 잇몸선 이빨) `draw/jaws.js`, 입 벌림 비교는 `tests/gallery.html?view=mouths` | `js/draw/` |
 | 그림: 옆모습 `draw/sea.js`, `sewer.js`, `road.js`, `road2.js`, `town.js`, `town2.js`, `city.js`(사람, 경찰차) / 뒷골목 탑뷰 `alleyTop.js`, `alleyTop2.js` | `js/draw/` |
 | 탑뷰 바닥과 밤 조명, 하수구 물과 턱, 조준선과 전투기 경고 | `js/draw/topdown.js`, `sewerWorld.js`, `overlays.js` |
 | 지역 장치(물기둥, 해류, 물살, 가로등) | `js/game/mechanics.js` |

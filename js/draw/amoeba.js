@@ -1,6 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
-import { turnAround, mouthInside, teethAlong, gumLine } from './jaws.js';
+import { turnAround, stretchAround, mouthInside, teethAlong, gumLine } from './jaws.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -66,23 +66,31 @@ function maw(p, v, o) {
   p.body((c) => blobPath(c, [[-0.2, 0.35], [-0.55, 0.62 + wag * 0.06], [-0.78, 0.5 + wag * 0.08], [-0.45, 0.3]]), { x: -0.45, y: 0.45, r: 0.4, h: v.hue + 30, w: 0.035 });
 
   const snout = [1.12, -0.08 - open * 0.12];
-  const up = [HINGE, [0.55, 0.04], snout];
-  const turn = turnAround(HINGE, 0.06 + open * 0.78);
+  const up = [HINGE, [0.55, 0.05], snout];
+  const jawA = open * 0.8;
+  const turn = turnAround(HINGE, jawA);
+  const skin = stretchAround(HINGE, jawA, -0.2, 0.8);
   // 아래턱이 위턱보다 조금 앞으로 나온 주걱턱
-  const low = [HINGE, [0.55, 0.26], [1.14, 0.1]].map(turn);
+  const low = [HINGE, [0.55, 0.12], [1.16, 0.02]].map(turn);
+  const chin = [[1.24, 0.26], [0.92, 0.5]].map(turn);
+  const throat = [[0.35, 0.72], [-0.1, 0.7]].map(skin);
   mouthInside(p, up, low, v.hue);
 
-  // 머리와 몸: 위 잇몸선에서 시작해 주둥이, 이마, 등, 배를 돌아 입꼬리로 온다
+  // 머리, 몸, 아래턱을 한 윤곽선으로: 위 잇몸 → 주둥이 → 이마 → 등 → 배 → 목 → 턱끝 → 아래 잇몸
   p.body((c) => {
     c.moveTo(...HINGE); c.quadraticCurveTo(...up[1], ...snout);
     c.quadraticCurveTo(1.16, -0.46 - open * 0.08, 0.74, -0.74);
     c.quadraticCurveTo(0.2, -1.06, -0.45, -0.88);
     c.quadraticCurveTo(-1.06, -0.6, -1.03, -0.02);
     c.quadraticCurveTo(-0.96, 0.64, -0.44, 0.76);
-    c.quadraticCurveTo(-0.12, 0.8, -0.12, 0.45);
-    c.quadraticCurveTo(-0.12, 0.2, ...HINGE);
+    c.quadraticCurveTo(-0.28, 0.8, ...throat[1]);
+    c.quadraticCurveTo(...throat[0], ...chin[1]);
+    c.quadraticCurveTo(...chin[0], ...low[2]);
+    c.quadraticCurveTo(...low[1], ...HINGE);
     c.closePath();
   }, { r: 1.15, w: 0.065 });
+  // 턱뼈 선: 입꼬리에서 턱끝 아래로 희미하게
+  p.line((c) => { const a = turn([0.1, 0.32]); const m = turn([0.6, 0.42]); const e = turn([1.05, 0.3]); c.moveTo(...a); c.quadraticCurveTo(...m, ...e); }, { color: hsl(v.hue, 70, 28, 0.55), w: 0.03, glow: 0 });
   // 배 쪽 밝은 띠, 등 비늘, 아가미
   p.fill((c) => c.ellipse(-0.42, 0.42, 0.52, 0.24, -0.15, 0, TAU), hsl(v.hue + 20, 90, 80, 0.22));
   for (let i = 0; i < 9; i++) {
@@ -94,18 +102,10 @@ function maw(p, v, o) {
     const x = -0.12 - i * 0.13;
     p.line((c) => { c.moveTo(x + 0.06, -0.3); c.quadraticCurveTo(x - 0.06, 0.05, x + 0.04, 0.38); }, { color: hsl(v.hue, 70, 28, 0.75), w: 0.035, glow: 0 });
   }
-  teethAlong(p, up, { n: o.teeth, size: 0.19, fangs: [o.teeth - 2], side: 1 });
-  gumLine(p, up);
-
-  // 아래턱: 잇몸선, 턱끝, 턱 밑을 함께 돌린다. 몸 위에 얹어 턱뼈가 드러나게 한다
-  const jaw = [[1.24, 0.34], [0.92, 0.58], [0.35, 0.72], [-0.15, 0.56], [-0.24, 0.3]].map(turn);
-  p.body((c) => {
-    c.moveTo(...low[0]); c.quadraticCurveTo(...low[1], ...low[2]);
-    c.quadraticCurveTo(...jaw[0], ...jaw[1]); c.quadraticCurveTo(...jaw[2], ...jaw[3]); c.quadraticCurveTo(...jaw[4], ...low[0]); c.closePath();
-  }, { x: 0.45, y: 0.4, r: 0.75, w: 0.055 });
-  p.line((c) => { const a = jaw[2]; const b = jaw[1]; c.moveTo(a[0] - 0.2, a[1] - 0.12); c.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.14, b[0] - 0.05, b[1] - 0.12); }, { color: hsl(v.hue, 100, 85, 0.3), w: 0.03, glow: 0 });
-  teethAlong(p, low, { n: o.teeth - 1, size: 0.17, fangs: [o.teeth - 2], side: -1 });
+  teethAlong(p, low, { n: o.teeth - 1, size: 0.15, fangs: [o.teeth - 3], side: -1, shift: 0.5 });
   gumLine(p, low);
+  teethAlong(p, up, { n: o.teeth, size: 0.18, fangs: [o.teeth - 2], side: 1 });
+  gumLine(p, up);
   p.dot(1.02, -0.32 - open * 0.1, 0.035, hsl(v.hue, 70, 22), 0);
 
   swallowed(p, v, 0.45);

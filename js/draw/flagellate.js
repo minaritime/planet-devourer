@@ -1,6 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
-import { turnAround, mouthInside, teethAlong, gumLine } from './jaws.js';
+import { turnAround, stretchAround, mouthInside, teethAlong, gumLine } from './jaws.js';
 
 const { sin, cos, PI } = Math;
 
@@ -123,30 +123,32 @@ function head(p, v, o) {
   }
   const H = [0, 0.1];
   const snout = [1.1, -0.04 - open * 0.12];
-  const up = [H, [0.55, 0.05], snout];
-  const turn = turnAround(H, 0.05 + open * 0.95);
-  const low = [H, [0.5, 0.17], [1, 0.14]].map(turn);
+  const up = [H, [0.55, 0.06], snout];
+  const jawA = open * 1.05;
+  const turn = turnAround(H, jawA);
+  const skin = stretchAround(H, jawA, -0.3, 0.7);
+  const low = [H, [0.5, 0.12], [1.02, 0.06]].map(turn);
+  const chin = [[1.08, 0.2], [0.8, 0.3]].map(turn);
+  const throat = [[0.3, 0.4], [-0.15, 0.3]].map(skin);
   mouthInside(p, up, low, v.hue);
-  const jaw = [[1.06, 0.27], [0.8, 0.34], [0.3, 0.44], [-0.2, 0.3]].map(turn);
-  p.body((x) => {
-    x.moveTo(...low[0]); x.quadraticCurveTo(...low[1], ...low[2]);
-    x.quadraticCurveTo(...jaw[0], ...jaw[1]); x.quadraticCurveTo(...jaw[2], ...jaw[3]); x.closePath();
-  }, { x: 0.4, y: 0.3, r: 0.6, w: 0.045 });
-  teethAlong(p, low, { n: 5, size: 0.1, fangs: [3], side: -1 });
-  gumLine(p, low, 0.04);
+  // 머리와 아래턱을 한 윤곽선으로
   p.body((x) => {
     x.moveTo(...H); x.quadraticCurveTo(...up[1], ...snout);
     x.quadraticCurveTo(1.18, -0.3 - open * 0.08, 0.9, -0.36);
     x.quadraticCurveTo(0.5, -0.42, 0.1, -0.56);
     x.quadraticCurveTo(-0.45, -0.56, -0.55, -0.1);
-    x.quadraticCurveTo(-0.5, 0.22, -0.15, 0.24);
-    x.quadraticCurveTo(-0.04, 0.2, ...H);
+    x.quadraticCurveTo(-0.5, 0.25, ...throat[1]);
+    x.quadraticCurveTo(...throat[0], ...chin[1]);
+    x.quadraticCurveTo(...chin[0], ...low[2]);
+    x.quadraticCurveTo(...low[1], ...H);
     x.closePath();
-  }, { x: 0.2, y: -0.15, r: 0.85, w: 0.05 });
+  }, { x: 0.2, y: -0.1, r: 0.85, w: 0.05 });
+  teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], side: -1, shift: 0.5 });
+  gumLine(p, low, 0.04);
   // 주둥이 위 비늘 줄과 콧구멍
   for (let i = 0; i < 3; i++) p.line((x) => x.arc(0.45 + i * 0.16, -0.36 + i * 0.02, 0.08, 0.3, PI - 0.3), { color: hsl(v.hue, 100, 82, 0.35), w: 0.022, glow: 0 });
   p.dot(0.98, -0.24 - open * 0.1, 0.03, hsl(v.hue, 70, 20), 0);
-  teethAlong(p, up, { n: 6, size: 0.11, fangs: [4], side: 1 });
+  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], side: 1 });
   gumLine(p, up, 0.04);
   if (o.whisker) for (const s of [-1, 1]) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
