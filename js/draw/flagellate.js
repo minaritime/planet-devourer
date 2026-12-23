@@ -154,7 +154,6 @@ function head(p, v, o) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
   }
   p.eye(0.28, -0.22, 0.16);
-  p.line((x) => { x.moveTo(0.08, -0.4); x.quadraticCurveTo(0.28, -0.48, 0.5, -0.3); }, { color: hsl(v.hue, 80, 24), w: 0.06, glow: 0 });
   c.restore();
 }
 

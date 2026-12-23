@@ -112,8 +112,6 @@ function maw(p, v, o) {
   for (let i = 0; i < o.dots; i++) p.dot(-0.7 + i * 0.17, -0.2 + 0.1 * sin(i * 1.4), 0.045, hsl(v.hue, 100, 80), 0);
   for (const [x, y, r] of o.eyes) {
     p.eye(x, y - open * 0.08, r);
-    // 앞으로 내려오는 눈썹 뼈로 사나운 얼굴을 만든다
-    p.line((c) => { c.moveTo(x - r * 1.25, y - open * 0.08 - r * 1.25); c.quadraticCurveTo(x, y - open * 0.08 - r * 1.55, x + r * 1.35, y - open * 0.08 - r * 0.55); }, { color: hsl(v.hue, 80, 24), w: r * 0.42, glow: 0 });
   }
   if (o.lure) {
     const bob = sin(v.t * 3) * 0.06;
