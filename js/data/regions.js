@@ -8,6 +8,8 @@ const HERON_AT = 3.3;
  * hazards: tier 를 적으면 그 단계부터 먹을 수 있고, 없으면 끝까지 못 먹는 포식자다.
  *          포식자의 수는 내 단계에 따라 늘고(balance.js PREDATOR_COUNT), max 로 줄일 수 있다.
  *          at = 몸 크기를 정하는 단계, from = 나오기 시작하는 단계, alert = 필요한 경보
+ * walk: true 면 모두 걷고, 미생물 id 목록이면 그 미생물만 걷는다(나머지는 난다)
+ * ownerS: 주인의 몸 크기 비율(4단계 기준, 기본 0.88)
  * harm: 이 지역의 포식자와 주인에게 부딪히면 잃는 체력, chain: 무는 먹이끼리 잡아먹는 먹이사슬
  */
 export const REGIONS = [
@@ -37,7 +39,7 @@ export const REGIONS = [
   },
   {
     id: 'sewer', name: '하수구', chain: true, harm: 2, form: 1, sub: 1, mech: 'sewer', walk: true,
-    sizes: [0.3, 0.4, 0.5, 0.7, 3],
+    sizes: [0.3, 0.4, 0.5, 0.7, 1],
     owner: 'croc',
     tiers: [
       [{ t: 'roach', s: 0.4 }, { t: 'rat', s: 0.6 }, { t: 'loach', s: 0.55 }, { t: 'larvae', s: 0.3, w: 0.7 }],
@@ -50,15 +52,17 @@ export const REGIONS = [
   },
   {
     id: 'alley', name: '뒷골목', harm: 2, form: 2, sub: 0, mech: 'alley', top: true, alert: true,
-    sizes: [3, 4, 5, 6, 8],
-    owner: 'garbage',
+    // 실제 크기에 맞춤(12/23): 사람 0.5 m(위에서 본 어깨), 자전거 1.7, 경차 3.6, 승용차 4.7, 쓰레기차 8
+    sizes: [1, 1.7, 2.9, 4.9, 8],
+    owner: 'garbage', ownerS: 0.33,
     tiers: [
-      [{ t: 'person', s: 0.56, w: 0.8, group: 1 }, { t: 'drunk', s: 0.56, w: 0.6 }, { t: 'cat', s: 0.36 }, { t: 'pigeons', s: 0.3, w: 0.6 }, { t: 'bin', s: 0.5 }, { t: 'vending', s: 0.6 }, { t: 'bicycle', s: 0.55 }],
-      [{ t: 'moto', s: 0.7 }, { t: 'thug', s: 0.74 }, { t: 'cart', s: 0.7 }, { t: 'bench', s: 0.72 }, { t: 'clothesBin', s: 0.7 }, { t: 'signboard', s: 0.6 }, { t: 'acUnits', s: 0.7 }],
-      [{ t: 'stall', s: 0.85 }, { t: 'kcar', s: 0.8 }, { t: 'minitruck', s: 0.86 }, { t: 'foodtruck', s: 0.86 }, { t: 'pole', s: 0.8 }],
-      [{ t: 'parked', s: 0.86 }, { t: 'van', s: 0.86 }, { t: 'forklift', s: 0.8 }, { t: 'container', s: 0.86 }],
+      [{ t: 'person', s: 0.49, w: 0.8, group: 1 }, { t: 'drunk', s: 0.45, w: 0.6 }, { t: 'cat', s: 0.54 }, { t: 'pigeons', s: 0.6, w: 0.6 }, { t: 'bin', s: 0.53 }, { t: 'vending', s: 0.8 }, { t: 'signboard', s: 0.54 }],
+      [{ t: 'moto', s: 0.88 }, { t: 'thug', s: 0.3 }, { t: 'cart', s: 0.68 }, { t: 'bench', s: 0.73 }, { t: 'clothesBin', s: 0.63 }, { t: 'bicycle', s: 0.84 }, { t: 'acUnits', s: 0.7 }],
+      [{ t: 'stall', s: 0.75 }, { t: 'kcar', s: 0.69 }, { t: 'minitruck', s: 0.67 }, { t: 'foodtruck', s: 0.74 }, { t: 'pole', s: 0.44 }],
+      [{ t: 'parked', s: 0.43 }, { t: 'van', s: 0.42 }, { t: 'forklift', s: 0.36 }, { t: 'container', s: 0.75 }],
     ],
-    hazards: [{ t: 'police', tier: 3, at: 2.8, from: 0, alert: 1, max: 3 }],
+    // 경찰차는 3단계부터 먹지만 크기는 실제 승용차만 하다
+    hazards: [{ t: 'police', tier: 3, at: 1.7, from: 0, alert: 1, max: 3 }],
   },
   {
     id: 'road', name: '도로', harm: 3, form: 2, sub: 1, mech: 'road', ground: true, sky: true, alert: true,
@@ -77,7 +81,7 @@ export const REGIONS = [
     ],
   },
   {
-    id: 'city', name: '도시', harm: 3, form: 2, sub: 2, mech: 'city', ground: true, sky: true, walk: true, alert: true,
+    id: 'city', name: '도시', harm: 3, form: 2, sub: 2, mech: 'city', ground: true, sky: true, walk: ['amoeba'], alert: true,
     sizes: [40, 80, 150, 300, 500],
     owner: 'tower',
     tiers: [

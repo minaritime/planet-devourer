@@ -22,8 +22,11 @@ export const WALK_SKY = 7;
 
 const isSewer = (g) => g.region.mech === 'sewer';
 
+/** 이 지역에서 지금 미생물이 걷는지. 도시부터는 아메바만 걷고 나머지는 난다(사용자 결정 12/23) */
+export const walksHere = (g) => g.region.walk === true || (Array.isArray(g.region.walk) && g.region.walk.includes(g.spec.id));
+
 /** 지금 걷는 중인지(하수구는 물 밖일 때만) */
-export const walking = (g, p) => !!g.region.walk && (!isSewer(g) || p.y < surfaceY(g.geoR));
+export const walking = (g, p) => walksHere(g) && (!isSewer(g) || p.y < surfaceY(g.geoR));
 
 function land(p) {
   p.onGround = true;

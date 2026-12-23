@@ -2,7 +2,7 @@ import { angleDiff, clamp, damp, rand } from '../util.js';
 import * as blocks from './blocks.js';
 import { drive, cop, knockedDown } from './topdown.js';
 import * as sewer from './sewer.js';
-import { clampSky } from './walk.js';
+import { clampSky, walksHere } from './walk.js';
 import { railHeight } from './spawner.js';
 import { hunt, digesting, isHunter, gulp } from './hunt.js';
 import { heron } from './sewerHunt.js';
@@ -229,7 +229,7 @@ export const HIDDEN_SEC = 3;
 export function updateEntities(g, dt, R) {
   const top = g.region.top;
   const isSewer = g.region.mech === 'sewer';
-  const lowSky = g.region.walk && !isSewer;
+  const lowSky = walksHere(g) && !isSewer;
   g.spotted = false;
   for (const e of g.ents) {
     e.top = top;

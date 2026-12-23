@@ -9,6 +9,8 @@ const ON_GROUND = new Set(['ground', 'static', 'traffic', 'gunner', 'patrol', 'f
 const ESCAPE_ALERT = 1;
 /** 포식자가 생길 때 나와 떨어져야 하는 거리(내 몸 기준) */
 const SPAWN_GAP = 10;
+/** 주인의 몸 크기 비율(4단계 기준). 지역마다 ownerS 로 바꿀 수 있다 */
+const OWNER_S = 0.88;
 
 /**
  * 생성과 정리에 쓰는 화면 반폭. 지역에 들어갈 때나 탈피할 때 잠깐 확대(zoomKick)되는 것은 빼고 본다.
@@ -214,7 +216,7 @@ function tooClose(g, e) {
 export function placeOwner(g, first = false) {
   const type = g.region.owner;
   const def = CREATURES[type];
-  const r = tierRadius(TIERS) * 0.88;
+  const r = tierRadius(TIERS) * (g.region.ownerS ?? OWNER_S);
   const { hw } = viewHalf(g);
   const side = first ? 1 : Math.sign(g.player.vx) || 1;
   let x = g.player.x + side * (hw + r * (def.ext ?? 1.5) + (first ? r : 0));
