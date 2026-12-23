@@ -33,4 +33,9 @@ export const CITY = {
   mall: { name: '대형 쇼핑몰', hue: 300, move: 'static', anim: true, sit: 1, ax: 0.9, ext: 2.4 },
   bridge: { name: '대교', hue: 190, move: 'static', sit: 0.8, ax: 1.2, ext: 2.6 },
   terminal: { name: '공항 터미널', hue: 210, move: 'static', anim: true, sit: 0.8, ax: 1, ext: 2.5 },
+  // 큰 구조물(12/23): 아파트 단지 200 m, 돔 경기장 220 m, 초고층 빌딩 350 m, 화력발전소 350 m
+  aptBlock: { name: '아파트 단지', hue: 30, move: 'static', sit: 1, ax: 1.3, ay: 0.2, ext: 2 },
+  dome: { name: '돔 경기장', hue: 205, move: 'static', anim: true, sit: 0.75, ax: 1.15, ext: 1.85 },
+  megatower: { name: '초고층 빌딩', hue: 210, move: 'static', anim: true, sit: 2.45, ay: 1.4, ext: 2.15 },
+  powerplant: { name: '화력발전소', hue: 25, move: 'static', anim: true, sit: 1.15, ax: 1.2, ay: 0.35, ext: 1.95 },
 };

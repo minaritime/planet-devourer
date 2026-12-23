@@ -7,6 +7,7 @@ import { railHeight } from './spawner.js';
 import { hunt, digesting, isHunter, gulp } from './hunt.js';
 import { heron } from './sewerHunt.js';
 import { SEWER_STYLES } from './sewerStyles.js';
+import { WILD_STYLES } from './wildStyles.js';
 import { MISSILE_DMG, SHELL_DMG } from '../data/balance.js';
 import { CLONE_SIZE as CLONE_R } from '../data/species.js';
 
@@ -237,7 +238,7 @@ export function updateEntities(g, dt, R) {
     e.phase += dt * (e.scare > 0 ? 2.4 : 1.1);
     if (e.scare > 0) e.scare -= dt;
     if (e.fleeT > 0) e.fleeT -= dt;
-    const style = isSewer ? SEWER_STYLES[e.type] : null;
+    const style = (isSewer ? SEWER_STYLES : WILD_STYLES)[e.type];
     if (top) topMove(g, e, dt, R);
     else if (style) style(g, e, dt, R, g.geoR, () => MOVES[e.def.move](g, e, dt, R));
     else MOVES[e.def.move](g, e, dt, R);

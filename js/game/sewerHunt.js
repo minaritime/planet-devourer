@@ -67,7 +67,7 @@ export function strikeAt(g, e, x, y, reach) {
   return true;
 }
 /** (x, y) 근처의 작은 먹이를 문다 */
-function biteAround(g, e, x, y, reach, carry = false) {
+export function biteAround(g, e, x, y, reach, carry = false) {
   for (const o of g.ents) {
     if (o === e || o.gone || o.hazard || o.owner || o.r > e.r * 0.6) continue;
     if (Math.hypot(o.x - x, o.y - y) < o.r + reach) { devour(g, e, o, carry); return true; }
@@ -75,11 +75,11 @@ function biteAround(g, e, x, y, reach, carry = false) {
   return false;
 }
 
-const setMode = (e, mode, sec) => { e.mode = mode; e.modeT = sec; };
-const tick = (e, dt) => { e.modeT = (e.modeT ?? 0) - dt; return e.modeT <= 0; };
-const turnTo = (e, a, rate, dt) => { e.ang += clamp(angleDiff(e.ang, a), -rate * dt, rate * dt); };
+export const setMode = (e, mode, sec) => { e.mode = mode; e.modeT = sec; };
+export const tick = (e, dt) => { e.modeT = (e.modeT ?? 0) - dt; return e.modeT <= 0; };
+export const turnTo = (e, a, rate, dt) => { e.ang += clamp(angleDiff(e.ang, a), -rate * dt, rate * dt); };
 /** 쉬는 동안에는 평소처럼 움직이고 자세를 푼다 */
-function calm(e) {
+export function calm(e) {
   e.pose = undefined;
   e.head = null;
   e.paw = null;

@@ -51,7 +51,9 @@ function drawEntity(c, g, e, extra = {}) {
     if (e.down > 0) c.rotate(Math.PI / 2);
   } else if (facesDir(e) || e.def.move === 'static' || e.def.move === 'pass') {
     if (e.dir < 0 && e.def.move !== 'static') c.scale(-1, 1);
-    if (e.def.move === 'fly' || e.def.move === 'hover') c.rotate(clamp(Math.abs(e.vx) / (g.refR() * 14), 0, 0.25));
+    // 헬기는 나아갈 때 앞으로 숙이고, 비행기는 오르내리는 만큼만 기수를 든다
+    if (e.def.move === 'hover') c.rotate(clamp(Math.abs(e.vx) / (g.refR() * 14), 0, 0.25));
+    if (e.def.move === 'fly') c.rotate(clamp(Math.atan2(e.vy, Math.abs(e.vx) + 1e-6) * 0.6, -0.2, 0.2));
   } else if (['planet', 'drift', 'fixed', 'float'].includes(e.def.move)) {
     if (e.def.move === 'drift') c.rotate(e.wander * 0.3);
   } else if (e.def.upright || e.type === 'octopus') {
@@ -135,6 +137,14 @@ function drawParticles(c, g) {
       c.globalAlpha = p.life * 0.8;
       c.strokeStyle = hsl(p.hue, 100, 74); c.lineWidth = Math.max(0.5, p.r * 0.07 * p.life);
       c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.stroke();
+      continue;
+    }
+    if (p.ink) {
+      c.globalCompositeOperation = 'source-over';
+      c.globalAlpha = clamp(p.life, 0, 1) * 0.55;
+      c.fillStyle = '#05030a';
+      c.beginPath(); c.arc(p.x, p.y, p.r * (1.6 - p.life * 0.6), 0, TAU); c.fill();
+      c.globalCompositeOperation = 'lighter';
       continue;
     }
     c.globalAlpha = clamp(p.life, 0, 1);

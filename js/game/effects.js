@@ -17,6 +17,14 @@ export function createEffects() {
         parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: r * rand(0.06, 0.18), hue: hue + rand(-15, 15), life: 1, fade: rand(1.4, 2.6), drag: 3 });
       }
     },
+    /** 오징어, 문어의 먹물: 어둡게 퍼졌다 사라지는 구름 */
+    ink(x, y, r, n = 8) {
+      for (let i = 0; i < n && parts.length < MAX; i++) {
+        const a = rand(0, TAU);
+        const v = rand(0.2, 0.8) * r;
+        parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: r * rand(0.35, 0.7), hue: 0, life: 1, fade: rand(0.5, 0.8), drag: 2.5, ink: true });
+      }
+    },
     /** 한 점으로 빨려 드는 알갱이 */
     suck(x, y, tx, ty, r, hue) {
       if (parts.length >= MAX) return;

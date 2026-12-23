@@ -38,5 +38,9 @@ export const ROAD = {
   tollgate: { name: '톨게이트', hue: 170, move: 'static', sit: 1, ax: 0.9, ext: 2.4 },
   gantry: { name: '대형 표지판', hue: 145, move: 'static', sit: 1.8, ax: 0.9, ext: 2.5 },
   mtruck: { name: '군 트럭', hue: 90, move: 'gunner', sp: 3.2, bite: true, sit: 0.85, ax: 0.8, ext: 2.3, gun: { every: 1.9, speed: 10, range: 17, burst: 3 } },
+  // 3단계 큰 구조물(12/23): 이동식 크레인 30 m, 송전탑 50 m, 주차 타워 30 m
+  crane: { name: '이동식 크레인', hue: 40, move: 'static', anim: true, sit: 1.4, ax: 0.7, ay: 0.85, ext: 2 },
+  pylon: { name: '송전탑', hue: 200, move: 'static', sit: 1.95, ax: 0.9, ay: 1, ext: 1.8 },
+  parkTower: { name: '주차 타워', hue: 215, move: 'static', anim: true, sit: 1.75, ay: 1, ext: 1.85 },
   tank: { name: '전차', hue: 75, move: 'gunner', sp: 2, bite: true, sit: 0.55, ax: 0.5, ext: 2.2, gun: { every: 3, speed: 8, range: 24, aim: 0.8, shell: 2 } },
 };

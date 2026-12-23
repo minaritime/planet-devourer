@@ -200,10 +200,13 @@ export function drawBackdrop(c, g) {
   c.fillStyle = grad;
   c.fillRect(0, 0, w, h);
   if (g.region.id === 'sea') seaLight(c, g, w, h);
-  const s = Math.max(h / TILE_H, w / TILE_W / 1.4);
-  const tw = TILE_W * s;
-  const th = TILE_H * s;
+  // 도시는 실제 크기라서, 내가 커질수록 뒤의 빌딩 숲도 그만큼 작아 보인다
+  const shrink = g.region.id === 'city' ? g.region.sizes[0] / g.meters() : 1;
+  const base = Math.max(h / TILE_H, w / TILE_W / 1.4);
   for (const layer of layers) {
+    const s = layer.anchor ? base * shrink : base;
+    const tw = TILE_W * s;
+    const th = TILE_H * s;
     const x0 = -((((g.scroll.x * layer.par) % tw) + tw) % tw);
     let y = 0;
     if (layer.anchor) y = lerp(h * 0.86, groundY, layer.par) - th + 4;
