@@ -1,6 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
-import { turnAround, stretchAround, mouthInside, teethAlong, gumLine } from './jaws.js';
+import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 
 const { sin, cos, PI } = Math;
 
@@ -143,13 +143,12 @@ function head(p, v, o) {
     x.quadraticCurveTo(...low[1], ...H);
     x.closePath();
   }, { x: 0.2, y: -0.1, r: 0.85, w: 0.05 });
+  // 이빨: 뿌리는 제 턱 속에 숨고, 끝은 반대쪽 턱 위로 겹친다
   teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], side: -1, shift: 0.5 });
-  gumLine(p, low, 0.04);
+  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], side: 1 });
   // 주둥이 위 비늘 줄과 콧구멍
   for (let i = 0; i < 3; i++) p.line((x) => x.arc(0.45 + i * 0.16, -0.36 + i * 0.02, 0.08, 0.3, PI - 0.3), { color: hsl(v.hue, 100, 82, 0.35), w: 0.022, glow: 0 });
   p.dot(0.98, -0.24 - open * 0.1, 0.03, hsl(v.hue, 70, 20), 0);
-  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], side: 1 });
-  gumLine(p, up, 0.04);
   if (o.whisker) for (const s of [-1, 1]) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
   }

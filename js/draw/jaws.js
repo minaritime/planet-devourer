@@ -1,11 +1,10 @@
 /**
- * 입 그리기 도구. 아래턱은 입꼬리(경첩)를 중심으로 돌아가고, 이빨은 언제나 잇몸선 위에 뿌리를 둔다.
+ * 입 그리기 도구. 아래턱은 입꼬리(경첩)를 중심으로 돌아가고, 이빨은 언제나 입 가장자리(잇몸선) 밑에 뿌리를 둔다.
  * 잇몸선은 [시작(경첩), 조절점, 끝(주둥이)] 세 점의 2차 곡선이다.
  */
 const TOOTH = '#fff7e6';
 const TOOTH_SHADE = 'hsl(36 40% 78%)';
 const TOOTH_EDGE = 'hsl(25 35% 28% / .6)';
-const GUM = 'hsl(350 72% 40%)';
 
 /** 점을 h 둘레로 a 라디안 돌리는 함수를 만든다 */
 export const turnAround = (h, a) => {
@@ -68,24 +67,26 @@ export function mouthInside(p, up, low, hue) {
   c.fill();
 }
 
-/** 잇몸선을 굵은 붉은 선으로 그려 이빨 뿌리를 덮는다 */
-export function gumLine(p, gum, w = 0.05) {
-  const { c } = p;
-  c.beginPath();
-  c.moveTo(...gum[0]);
-  c.quadraticCurveTo(...gum[1], ...gum[2]);
-  c.strokeStyle = GUM;
-  c.lineWidth = w;
-  c.lineCap = 'round';
-  c.stroke();
-}
-
 /**
  * 잇몸선을 따라 이빨을 심는다. side 는 이빨이 자라는 쪽(진행 방향 기준 1: 오른쪽, -1: 왼쪽).
  * 앞쪽 이빨일수록 크고, fangs 번째 이빨은 송곳니로 더 길다. 이빨 끝은 목구멍 쪽으로 조금 휜다.
  */
 export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [], side, shift = 0 }) {
   const { c } = p;
+  // 잇몸선 바깥(제 턱 쪽)은 잘라 내서 뿌리는 턱 속에 숨고, 이빨 끝은 반대쪽 턱 위로 겹쳐 보인다
+  const a = gumAt(gum, 0);
+  const b = gumAt(gum, 1);
+  const [h, ctrl, tip] = gum;
+  c.save();
+  c.beginPath();
+  c.moveTo(h[0] - a.tx * 2, h[1] - a.ty * 2);
+  c.lineTo(...h);
+  c.quadraticCurveTo(...ctrl, ...tip);
+  c.lineTo(tip[0] + b.tx * 2, tip[1] + b.ty * 2);
+  c.lineTo(tip[0] + b.tx * 2 - b.ty * side * 3, tip[1] + b.ty * 2 + b.tx * side * 3);
+  c.lineTo(h[0] - a.tx * 2 - a.ty * side * 3, h[1] - a.ty * 2 + a.tx * side * 3);
+  c.closePath();
+  c.clip();
   for (let i = 0; i < n; i++) {
     // shift 0.5 면 이빨 사이사이에 놓여 위아래가 엇갈려 맞물린다
     const u = from + (to - from) * (n === 1 ? 1 : (i + shift) / (n - 1 + shift * 2));
@@ -94,9 +95,9 @@ export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [],
     const ny = q.tx * side;
     const k = size * (0.65 + 0.55 * u) * (fangs.includes(i) ? 1.75 : 1);
     const bw = k * (fangs.includes(i) ? 0.36 : 0.42);
-    // 뿌리는 잇몸 속에 조금 묻는다
-    const rx = q.x - nx * k * 0.15;
-    const ry = q.y - ny * k * 0.15;
+    // 뿌리는 잇몸선 밖으로 조금 넘겨 잘린 자리가 보이지 않게 한다
+    const rx = q.x - nx * k * 0.2;
+    const ry = q.y - ny * k * 0.2;
     const b1 = [rx - q.tx * bw, ry - q.ty * bw];
     const b2 = [rx + q.tx * bw, ry + q.ty * bw];
     const tip = [q.x + nx * k - q.tx * k * 0.28, q.y + ny * k - q.ty * k * 0.28];
@@ -114,4 +115,5 @@ export function teethAlong(p, gum, { n, from = 0.3, to = 0.94, size, fangs = [],
     c.lineWidth = 0.014;
     c.stroke();
   }
+  c.restore();
 }

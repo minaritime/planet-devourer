@@ -1,6 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
-import { turnAround, stretchAround, mouthInside, teethAlong, gumLine } from './jaws.js';
+import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -67,9 +67,10 @@ function maw(p, v, o) {
 
   const snout = [1.12, -0.08 - open * 0.12];
   const up = [HINGE, [0.55, 0.05], snout];
-  const jawA = open * 0.8;
+  const jawA = open * 0.72;
   const turn = turnAround(HINGE, jawA);
-  const skin = stretchAround(HINGE, jawA, -0.2, 0.8);
+  // 턱 앞쪽은 단단히 같이 돌고, 목 아래만 늘어난다
+  const skin = stretchAround(HINGE, jawA, -0.3, 0.3);
   // 아래턱이 위턱보다 조금 앞으로 나온 주걱턱
   const low = [HINGE, [0.55, 0.12], [1.16, 0.02]].map(turn);
   const chin = [[1.24, 0.26], [0.92, 0.5]].map(turn);
@@ -89,6 +90,9 @@ function maw(p, v, o) {
     c.quadraticCurveTo(...low[1], ...HINGE);
     c.closePath();
   }, { r: 1.15, w: 0.065 });
+  // 이빨: 뿌리는 제 턱 속에 숨고, 끝은 반대쪽 턱 위로 겹친다
+  teethAlong(p, low, { n: o.teeth - 1, size: 0.15, fangs: [o.teeth - 3], side: -1, shift: 0.5 });
+  teethAlong(p, up, { n: o.teeth, size: 0.18, fangs: [o.teeth - 2], side: 1 });
   // 턱뼈 선: 입꼬리에서 턱끝 아래로 희미하게
   p.line((c) => { const a = turn([0.1, 0.32]); const m = turn([0.6, 0.42]); const e = turn([1.05, 0.3]); c.moveTo(...a); c.quadraticCurveTo(...m, ...e); }, { color: hsl(v.hue, 70, 28, 0.55), w: 0.03, glow: 0 });
   // 배 쪽 밝은 띠, 등 비늘, 아가미
@@ -102,10 +106,6 @@ function maw(p, v, o) {
     const x = -0.12 - i * 0.13;
     p.line((c) => { c.moveTo(x + 0.06, -0.3); c.quadraticCurveTo(x - 0.06, 0.05, x + 0.04, 0.38); }, { color: hsl(v.hue, 70, 28, 0.75), w: 0.035, glow: 0 });
   }
-  teethAlong(p, low, { n: o.teeth - 1, size: 0.15, fangs: [o.teeth - 3], side: -1, shift: 0.5 });
-  gumLine(p, low);
-  teethAlong(p, up, { n: o.teeth, size: 0.18, fangs: [o.teeth - 2], side: 1 });
-  gumLine(p, up);
   p.dot(1.02, -0.32 - open * 0.1, 0.035, hsl(v.hue, 70, 22), 0);
 
   swallowed(p, v, 0.45);
