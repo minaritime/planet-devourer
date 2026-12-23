@@ -256,7 +256,7 @@ export function createGame(start, env) {
         if (p.act > 0 && body < p.r * 0.9 + e.r * 0.8) dashInto(g, e);
         if (!e.def.bite) continue;
         threat = Math.min(threat, body - e.r);
-        if (body < p.r * 0.72 + e.r * 0.72 && e.scare <= 0) g.hurt(e.x, e.y, g.harmOf(e));
+        if (!e.def.strikeOnly && body < p.r * 0.72 + e.r * 0.72 && e.scare <= 0) g.hurt(e.x, e.y, g.harmOf(e));
       }
     }
     const want = food < p.r * 1.7 ? 0.75 : 0;

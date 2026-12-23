@@ -13,13 +13,6 @@ export const WALK_THICK = 0.3;
 const PIPE_GAP = 25;
 /** 걷는 동물이 턱 끝에서 돌아서는 여유 */
 const EDGE_ROOM = 0.6;
-/** 왜가리: 발 아래로 찌를 수 있는 깊이와 옆 거리(몸 기준) */
-const HERON_DEPTH = 2.2;
-const HERON_SIDE = 1.8;
-const HERON_WINDUP = 0.45;
-const HERON_STAB = 0.32;
-const HERON_BACK = 0.9;
-const HERON_REST = 1.6;
 /** 장어 */
 const EEL_SENSE = 9;
 const EEL_LUNGE = 11;
@@ -67,7 +60,7 @@ export function keepInWater(e, S) {
 }
 
 /**
- * 턱 위를 걷는 동물(바퀴벌레, 쥐, 들개, 작업자). 끝에서 돌아서고, 흡입에 끌려 턱 밖으로 나가면 물에 빠진다.
+ * 턱 위를 걷는 동물(바퀴벌레, 쥐, 들개, 너구리). 끝에서 돌아서고, 흡입에 끌려 턱 밖으로 나가면 물에 빠진다.
  * @returns {boolean} 아직 턱 위에 있으면 true(물에 빠졌으면 false)
  */
 export function walkLedge(g, e, dt, R, S) {
@@ -103,70 +96,6 @@ export function fallen(g, e, dt, R, S) {
 
 const inWater = (o, S) => o.y > surfaceY(S);
 
-/** 왜가리의 먹잇감: 물속의 나, 또는 물속의 작은 먹이 */
-function heronTarget(g, e, S) {
-  const surf = surfaceY(S);
-  const reachable = (o) => inWater(o, S) && Math.abs(o.x - e.x) < e.r * HERON_SIDE && o.y - surf < e.r * HERON_DEPTH;
-  let best = null;
-  let bestD = Infinity;
-  const consider = (kind, o) => {
-    const d = Math.hypot(o.x - e.x, o.y - e.y);
-    if (d < bestD) { bestD = d; best = { kind, obj: o }; }
-  };
-  const p = g.player;
-  if (g.phase === 'play' && reachable(p)) consider('player', p);
-  for (const o of g.ents) {
-    if (o === e || o.gone || o.hazard || o.owner || o.r > e.r * 0.6 || !reachable(o)) continue;
-    consider('ent', o);
-  }
-  return best;
-}
-
-/**
- * 왜가리: 턱 위에 서 있다가 물속을 내리찍는다. 웅크림(예고) → 찌르기 → 제자리로.
- */
-export function heron(g, e, dt, R, S) {
-  const l = e.ledge ? ledgeById(e.ledge, S) : null;
-  if (!l) { e.gone = true; return; }
-  const home = { x: clamp(e.homeX ?? (l.x0 + l.x1) / 2, l.x0, l.x1), y: l.top - (e.def.sit ?? 1) * e.r };
-  e.modeT = (e.modeT ?? 0) - dt;
-  e.vx = 0;
-  e.vy = 0;
-  if (e.mode === 'windup') {
-    if (e.modeT <= 0) { e.mode = 'stab'; e.modeT = HERON_STAB; }
-    return;
-  }
-  if (e.mode === 'stab') {
-    const k = 1 - e.modeT / HERON_STAB;
-    e.x = home.x + (e.aimX - home.x) * Math.sin(k * Math.PI * 0.5);
-    e.y = home.y + (e.aimY - home.y) * Math.sin(k * Math.PI * 0.5);
-    if (e.prey?.kind === 'ent' && !e.prey.obj.gone && Math.hypot(e.prey.obj.x - e.x, e.prey.obj.y - e.y) < e.r * 0.7 + e.prey.obj.r) {
-      e.prey.obj.gone = true;
-      g.fx.burst(e.prey.obj.x, e.prey.obj.y, e.prey.obj.r * 0.6, e.prey.obj.def.hue, 10);
-    }
-    if (e.modeT <= 0) { e.mode = 'back'; e.modeT = HERON_BACK; }
-    return;
-  }
-  if (e.mode === 'back') {
-    e.x = damp(e.x, home.x, 6, dt);
-    e.y = damp(e.y, home.y, 6, dt);
-    if (e.modeT <= 0) { e.mode = 'rest'; e.modeT = HERON_REST; }
-    return;
-  }
-  e.x = damp(e.x, home.x, 4, dt);
-  e.y = home.y;
-  if (e.mode === 'rest' && e.modeT > 0) return;
-  e.mode = 'wait';
-  const t = heronTarget(g, e, S);
-  if (!t) return;
-  e.prey = t;
-  e.dir = t.obj.x > e.x ? 1 : -1;
-  e.aimX = t.obj.x;
-  e.aimY = t.obj.y;
-  e.mode = 'windup';
-  e.modeT = HERON_WINDUP;
-}
-
 /**
  * 장어: 배수관 속에 숨어 있다가 가까이 온 것을 향해 튀어나와 물고, 다시 관으로 돌아간다.
  */
@@ -180,6 +109,8 @@ export function eel(g, e, dt, R, S) {
     e.vx = damp(e.vx, Math.cos(e.ang) * sp, 4, dt);
     e.vy = damp(e.vy, Math.sin(e.ang) * sp, 4, dt);
   };
+  // 튀어나올 때만 입을 크게 벌린다
+  e.pose = e.mode === 'lunge' ? 1 : undefined;
   if (e.mode === 'lunge') {
     const t = e.prey;
     const alive = t && (t.kind === 'player' ? g.phase === 'play' : !t.obj.gone);

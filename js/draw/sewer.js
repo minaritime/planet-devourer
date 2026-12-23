@@ -1,7 +1,7 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, box, poly, circle } from './pen.js';
 
-const { sin, cos, hypot, sqrt, max, min, PI } = Math;
+const { sin, cos, hypot, sqrt, max, min } = Math;
 const wave = (t, k = 0) => sin(TAU * (t + k));
 
 /** 두 마디 다리의 관절 위치. bend 1 이면 관절이 뒤(-x)로 꺾인다 */
@@ -248,53 +248,8 @@ export const sewerArt = {
     flipper(p, [-0.7, 0.18], 2.1 - s, 0.55, green, 'mid');
   },
 
-  /** 하수 작업자: 가슴장화, 반사띠 형광 상의, 방독 마스크, 헤드램프 안전모 */
-  worker(p, c, t) {
-    const G = 1.7;
-    const bob = -max(0, sin(TAU * t * 2)) * 0.04;
-    const beam = c.createLinearGradient(0.42, 0, 2.9, 0);
-    beam.addColorStop(0, 'rgba(255,240,170,.55)'); beam.addColorStop(1, 'rgba(255,240,170,0)');
-    p.fill(poly([0.42, -1.42 + bob], [2.9, -2.05], [2.9, -0.2], [0.42, -1.3 + bob]), beam);
-    const wader = 150;
-    const legPair = (k, tone) => {
-      const hip = [0, 0.3 + bob];
-      const ft = step(0.05, G - 0.08, t, k, 0.36, 0.16);
-      const kn = joint(hip, ft, 0.74, -1);
-      limb(p, [hip, kn, ft], 0.24, wader, tone);
-      p.body(box(ft[0] - 0.16, ft[1] - 0.1, 0.42, 0.18, 0.06), { x: ft[0], y: ft[1], r: 0.25, h: 30 });
-    };
-    const arm = (k, tone) => {
-      const sh = [0.02, -0.62 + bob];
-      const sw = wave(t, k) * 0.35;
-      const hand = [sh[0] + sin(sw) * 0.7, sh[1] + cos(sw) * 0.7];
-      const el = joint(sh, hand, 0.4, 1);
-      limb(p, [sh, el, hand], 0.18, p.hue, tone);
-      p.body(circle(hand[0], hand[1], 0.1), { x: hand[0], y: hand[1], r: 0.1, h: 25 });
-    };
-    arm(0.5, 'dark');
-    legPair(0.5, 'dark');
-    // 몸통: 형광 상의 위로 가슴장화 멜빵
-    p.body(box(-0.34, -0.8 + bob, 0.68, 1.22, 0.22), { y: -0.3, r: 0.9 });
-    p.body(box(-0.3, -0.3 + bob, 0.6, 0.82, 0.12), { y: 0.1, r: 0.6, h: wader });
-    p.line((x) => { x.moveTo(-0.2, -0.3 + bob); x.lineTo(-0.12, -0.78 + bob); x.moveTo(0.2, -0.3 + bob); x.lineTo(0.14, -0.78 + bob); }, { w: 0.05, glow: 0, color: p.pal.dark(wader) });
-    p.line((x) => { x.moveTo(-0.33, -0.52 + bob); x.lineTo(0.33, -0.52 + bob); }, { color: '#eef6ff', w: 0.07, glow: 0.2 });
-    legPair(0, 'mid');
-    // 머리: 옆얼굴, 방독 마스크, 안전모와 헤드램프
-    p.body(oval(0.06, -1.12 + bob, 0.25, 0.28), { x: 0.06, y: -1.12, r: 0.28, h: 25 });
-    p.body(poly([0.27, -1.2 + bob], [0.36, -1.08 + bob], [0.27, -1.04 + bob]), { r: 0.1, h: 25, w: 0.03 });
-    p.body((x) => blobPath(x, [[0.36, -1.0 + bob], [0.3, -0.84 + bob], [0.05, -0.82 + bob], [0.0, -0.98 + bob], [0.2, -1.04 + bob]]), { x: 0.2, y: -0.92, r: 0.2, h: 210 });
-    p.body(circle(0.36, -0.88 + bob, 0.1), { x: 0.36, y: -0.88, r: 0.1, h: 210, w: 0.035 });
-    p.eye(0.18, -1.18 + bob, 0.05, 0.3);
-    p.body((x) => { x.arc(0.04, -1.24 + bob, 0.32, PI, 0); x.lineTo(0.48, -1.22 + bob); x.lineTo(0.48, -1.17 + bob); x.lineTo(-0.3, -1.17 + bob); x.closePath(); }, { y: -1.4, r: 0.35, h: 48 });
-    p.line((x) => x.arc(0.04, -1.24 + bob, 0.2, PI * 1.15, PI * 1.85), { w: 0.03, glow: 0, color: p.pal.dark(48) });
-    p.body(box(0.3, -1.45 + bob, 0.13, 0.12, 0.03), { r: 0.1, h: 220, w: 0.03 });
-    p.dot(0.44, -1.39 + bob, 0.06, '#fffbe0', 0.45);
-    arm(0, 'mid');
-    p.line((x) => { const sw = wave(t) * 0.35; x.moveTo(0.02 + sin(sw) * 0.22, -0.62 + bob + cos(sw) * 0.22 - 0.05); x.lineTo(0.02 + sin(sw) * 0.42, -0.62 + bob + cos(sw) * 0.42 - 0.04); }, { color: '#eef6ff', w: 0.06, glow: 0.15 });
-  },
-
   /** 하수구 악어(앨리게이터): 넓적한 주둥이, 등 비늘판, 꼬리 볏 */
-  croc(p, c, t) {
+  croc(p, c, t, variant, pose) {
     const pts = smooth(spine(t, 12, 1.15, -2.9, 0.3, 4, (u) => max(0, u - 0.22) ** 1.3 * 1.7), 3);
     const up = (u) => (u < 0.2 ? 0.44 + u * 0.55 : 0.55 * (1 - (u - 0.2) / 0.8) ** 1.15 + 0.035);
     const { top, bot, outline } = band(pts, up, (u) => up(u) * 1.08);
@@ -326,7 +281,7 @@ export const sewerArt = {
     leg(0.08, 0, 'mid', false);
     leg(0.34, 0.5, 'mid', true);
     // 머리: 아래턱이 천천히 벌어진다
-    const jaw = 0.06 + 0.13 * (0.5 + 0.5 * wave(t));
+    const jaw = pose === undefined ? 0.06 + 0.13 * (0.5 + 0.5 * wave(t)) : 0.06 + 0.42 * pose;
     const hinge = [0.95, 0.06];
     p.fill(poly(hinge, [2.75, 0.04], [2.75, 0.06 + jaw * 1.8]), p.pal.accent(350, 38));
     c.save();
@@ -347,9 +302,10 @@ export const sewerArt = {
   },
 
   /** 들개: 마른 몸, 갈비뼈, 선 귀, 처진 꼬리, 걸음걸이 */
-  dog(p, c, t) {
+  dog(p, c, t, variant, pose = 0) {
     const G = 1.32;
-    const bob = sin(TAU * t * 2) * 0.035;
+    // pose: 덮치기 전에 웅크린 정도
+    const bob = sin(TAU * t * 2) * 0.035 * (1 - pose) + pose * 0.3;
     const fur = p.hue;
     const paw = (q, tone) => p.body(oval(q[0] + 0.07, q[1] - 0.05, 0.13, 0.065), { x: q[0], y: q[1], r: 0.1, h: fur, w: 0.03, rim: tone === 'dark' ? p.pal.mid(fur) : p.pal.rim });
     const legs = (k, far) => {
@@ -407,51 +363,8 @@ export const sewerArt = {
     c.restore();
   },
 
-  /** 왜가리: 회색 몸, 흰 목의 검은 줄점, 검은 눈썹줄과 댕기, 노란 단검 부리 */
-  heron(p, c, t) {
-    const G = 2.45;
-    const b = wave(t);
-    const legH = 45;
-    // 다리: 발목 마디가 뒤로 살짝 꺾이고 발가락 셋은 앞, 하나는 뒤
-    const legDraw = (x0, tone) => {
-      const knee = [x0 - 0.1, 1.38];
-      limb(p, [[x0, 0.35], knee, [x0 + 0.04, G]], [0.09, 0.07], legH, tone);
-      p.dot(knee[0], knee[1], 0.06, p.pal[tone](legH), 0);
-      for (const [dx, dy] of [[0.44, 0], [0.34, -0.03], [0.26, 0.02], [-0.24, 0]]) p.line((x) => { x.moveTo(x0 + 0.04, G - 0.02); x.lineTo(x0 + 0.04 + dx, G + dy - 0.01); }, { w: 0.035, glow: 0.04, color: p.pal[tone](legH) });
-    };
-    legDraw(-0.34, 'dark');
-    // 목: S자로 접힌 채 앞뒤로 천천히 흔들린다
-    const head = [0.82 + b * 0.16, -2.2 + cos(TAU * t) * 0.04];
-    const neck = smooth([[0.5, -0.4], [0.78, -0.9], [0.45 + b * 0.04, -1.4], [0.54 + b * 0.1, -1.86], head], 5);
-    const neckOut = ribbon(neck, (u) => 0.22 - u * 0.1);
-    p.body((x) => blobPath(x, neckOut), { x: 0.5, y: -1.2, r: 1, h: p.hue });
-    withAlpha(c, 0.75, () => p.fill((x) => blobPath(x, ribbon(neck, (u) => 0.17 - u * 0.08)), p.pal.accent(p.hue, 90)));
-    for (let i = 3; i < neck.length - 4; i += 2) {
-      const [x0, y0] = neck[i];
-      p.fill(oval(x0 + 0.07, y0 + 0.02, 0.022, 0.045, 0.3), '#0a0d14');
-    }
-    // 몸통, 가슴 장식깃, 접은 날개와 늘어진 검은 날개깃
-    p.body(oval(-0.25, -0.02, 1.12, 0.6, -0.32), { x: -0.25, y: -0.1, r: 1.1, h: p.hue });
-    for (const dx of [0, 0.1, 0.2]) p.line(open([[0.45 + dx * 0.5, 0.1], [0.42 + dx, 0.42], [0.35 + dx, 0.66 + b * 0.02]]), { w: 0.03, glow: 0.04, color: p.pal.accent(p.hue, 88) });
-    p.body((x) => blobPath(x, [[0.62, -0.45], [0.05, -0.6], [-0.75, -0.3], [-1.7, 0.4], [-1.4, 0.52], [-0.5, 0.36], [0.3, 0.14]]), { x: -0.4, y: -0.2, r: 1.1, h: p.hue + 5 });
-    p.fill((x) => blobPath(x, [[-0.65, 0.1], [-1.7, 0.4], [-1.42, 0.52], [-0.6, 0.34]]), p.pal.dark(p.hue));
-    for (const k of [0.12, 0.24, 0.36]) p.line(open([[0.35 - k, -0.34 + k * 0.6], [-0.4 - k * 0.5, -0.08 + k * 0.6], [-1.2, 0.32 + k * 0.15]]), { w: 0.02, glow: 0, color: p.pal.accent(p.hue, 80) });
-    p.fill(oval(0.55, -0.26, 0.13, 0.22, 0.2), '#0a0d14');
-    legDraw(-0.08, 'mid');
-    // 머리: 노란 부리, 검은 눈썹줄과 댕기
-    const [hx, hy] = head;
-    p.line(open([[hx - 0.1, hy - 0.08], [hx - 0.45, hy - 0.06 + b * 0.03], [hx - 0.9, hy + 0.04 + b * 0.06]]), { w: 0.045, glow: 0.05, color: '#0a0d14' });
-    p.line(open([[hx - 0.1, hy - 0.04], [hx - 0.4, hy + 0.0 + b * 0.03], [hx - 0.75, hy + 0.1 + b * 0.05]]), { w: 0.03, glow: 0.05, color: '#0a0d14' });
-    p.body(poly([hx + 0.12, hy - 0.08], [hx + 1.1, hy + 0.12], [hx + 0.12, hy + 0.08]), { x: hx + 0.5, y: hy, r: 0.5, h: 42, w: 0.04 });
-    p.line((x) => { x.moveTo(hx + 0.12, hy + 0.01); x.lineTo(hx + 0.95, hy + 0.1); }, { w: 0.015, glow: 0, color: p.pal.dark(42) });
-    p.body(oval(hx, hy, 0.21, 0.15, 0.1), { x: hx, y: hy, r: 0.2, h: p.hue });
-    withAlpha(c, 0.8, () => p.fill(oval(hx + 0.02, hy + 0.03, 0.18, 0.1, 0.1), p.pal.accent(p.hue, 92)));
-    p.fill((x) => { x.moveTo(hx + 0.1, hy - 0.09); x.quadraticCurveTo(hx - 0.05, hy - 0.17, hx - 0.22, hy - 0.05); x.lineTo(hx - 0.16, hy); x.quadraticCurveTo(hx - 0.02, hy - 0.07, hx + 0.1, hy - 0.04); x.closePath(); }, '#0a0d14');
-    p.eye(hx + 0.08, hy - 0.035, 0.045, 0.3);
-  },
-
   /** 장어: 긴 몸, 몸 뒤쪽에서 시작해 꼬리를 감싸는 등·뒷지느러미, 작은 가슴지느러미 */
-  eel(p, c, t) {
+  eel(p, c, t, variant, pose) {
     const pts = smooth(spine(t, 14, 2.75, -2.8, 0.5, 7.5, (u) => 0.18 + u * 0.82), 3);
     const thick = (u) => (u < 0.06 ? 0.16 + (u / 0.06) * 0.18 : 0.34 * (1 - max(0, (u - 0.35) / 0.65)) ** 0.9 + 0.03);
     const fin = (start) => (u) => thick(u) + 0.17 * min(1, max(0, (u - start) / 0.12)) * (1 - max(0, u - 0.9) * 4);
@@ -473,7 +386,7 @@ export const sewerArt = {
     c.setLineDash([]);
     // 머리: 아래턱이 살짝 길고 입이 조금씩 벌어진다
     const [hx, hy] = pts[0];
-    const gape = 0.03 + max(0, wave(t)) * 0.08;
+    const gape = pose === undefined ? 0.03 + max(0, wave(t)) * 0.08 : 0.03 + pose * 0.26;
     p.fill(poly([hx - 0.02, hy + 0.04], [hx - 0.42, hy + 0.07], [hx - 0.04, hy + 0.08 + gape]), '#140308');
     p.line(open([[hx - 0.42, hy + 0.06], [hx - 0.2, hy + 0.06], [hx + 0.02, hy + 0.04]]), { w: 0.025, glow: 0, color: p.pal.dark(p.hue) });
     p.eye(hx - 0.3, hy - 0.08, 0.06, 0.3);
@@ -484,7 +397,7 @@ export const sewerArt = {
   },
 
   /** 늑대거북(악어거북): 혹이 줄지은 세 줄 용골 등딱지, 큰 머리와 갈고리 부리, 톱니 꼬리 */
-  snapper(p, c, t) {
+  snapper(p, c, t, variant, pose) {
     const s = wave(t) * 0.4;
     const h = p.hue;
     flipper(p, [0.55, 0.2], 0.55 - s, 0.62, h, 'dark', 4);
@@ -498,7 +411,7 @@ export const sewerArt = {
     }
     p.body((x) => blobPath(x, tb.outline), { x: -1.6, r: 0.6 });
     // 목과 큰 세모 머리, 갈고리 부리 (입이 벌어지면 분홍 미끼 혀가 보인다)
-    const jaw = 0.04 + max(0, wave(t, 0.2)) * 0.2;
+    const jaw = pose === undefined ? 0.04 + max(0, wave(t, 0.2)) * 0.2 : 0.04 + pose * 0.5;
     const hinge = [1.05, 0.2];
     p.body((x) => blobPath(x, [[0.55, -0.35], [1.15, -0.45], [1.2, 0.38], [0.55, 0.36]]), { x: 0.9, r: 0.5 });
     p.fill(poly(hinge, [2.15, 0.1], [2.08, 0.2 + jaw * 1.0]), p.pal.accent(350, 32));
@@ -535,7 +448,7 @@ export const sewerArt = {
   },
 
   /** 거대 메기(유럽메기): 넓적한 머리, 긴 수염 둘, 작은 등지느러미, 꼬리까지 이어지는 긴 뒷지느러미 */
-  catfish(p, c, t) {
+  catfish(p, c, t, variant, pose = 0) {
     const pts = smooth(spine(t, 12, 2.45, -2.0, 0.3, 4, (u) => max(0, u - 0.2) ** 1.2 * 1.5), 3);
     const top = (u) => (u < 0.2 ? 0.2 + (u / 0.2) ** 0.6 * 0.4 : 0.6 * (1 - (u - 0.2) / 0.8) ** 1.15 + 0.06);
     const down = (u) => (u < 0.2 ? 0.26 + (u / 0.2) ** 0.7 * 0.3 : 0.56 * (1 - (u - 0.2) / 0.8) ** 1.05 + 0.06);
@@ -580,6 +493,8 @@ export const sewerArt = {
     p.body((x) => blobPath(x, [[v[0] + 0.15, vy - 0.05], [v[0] - 0.12, vy + 0.18 - fw], [v[0] - 0.26, vy - 0.02]]), { x: v[0], y: vy, r: 0.2, h: finCol, w: 0.03 });
     // 머리: 넓은 입, 작은 눈, 수염
     const [hx, hy] = pts[0];
+    // 빨아들일 때 넓은 입이 둥글게 벌어진다
+    if (pose > 0) p.fill(oval(hx + 0.02, hy + 0.1, 0.08 + pose * 0.1, 0.06 + pose * 0.2), '#140308');
     p.line(open([[hx + 0.02, hy + 0.05], [hx - 0.25, hy + 0.12], [hx - 0.55, hy + 0.12]]), { w: 0.04, glow: 0, color: p.pal.dark(p.hue) });
     p.eye(hx - 0.35, hy - 0.16, 0.05, 0.3);
     const bw = wave(t, 0.15);

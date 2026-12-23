@@ -5,6 +5,8 @@ import * as sewer from './sewer.js';
 import { clampSky } from './walk.js';
 import { railHeight } from './spawner.js';
 import { hunt, digesting, isHunter, gulp } from './hunt.js';
+import { heron } from './sewerHunt.js';
+import { SEWER_STYLES } from './sewerStyles.js';
 import { MISSILE_DMG, SHELL_DMG } from '../data/balance.js';
 import { CLONE_SIZE as CLONE_R } from '../data/species.js';
 
@@ -201,7 +203,7 @@ const MOVES = {
     if (e.ledge && sewer.walkLedge(g, e, dt, R, g.geoR)) return;
     sewer.fallen(g, e, dt, R, g.geoR);
   },
-  heron(g, e, dt, R) { sewer.heron(g, e, dt, R, g.geoR); },
+  heron(g, e, dt, R) { heron(g, e, dt, R, g.geoR); },
   eel(g, e, dt, R) { sewer.eel(g, e, dt, R, g.geoR); },
 };
 const ON_LAND = new Set(['ledge', 'heron']);
@@ -235,7 +237,10 @@ export function updateEntities(g, dt, R) {
     e.phase += dt * (e.scare > 0 ? 2.4 : 1.1);
     if (e.scare > 0) e.scare -= dt;
     if (e.fleeT > 0) e.fleeT -= dt;
-    if (top) topMove(g, e, dt, R); else MOVES[e.def.move](g, e, dt, R);
+    const style = isSewer ? SEWER_STYLES[e.type] : null;
+    if (top) topMove(g, e, dt, R);
+    else if (style) style(g, e, dt, R, g.geoR, () => MOVES[e.def.move](g, e, dt, R));
+    else MOVES[e.def.move](g, e, dt, R);
     // 아메바의 흡입에 붙잡히면 느려진다
     const held = e.held > 0 ? HELD_SLOW : 1;
     if (e.held > 0) e.held -= dt;

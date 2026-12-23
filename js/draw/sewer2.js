@@ -256,11 +256,12 @@ export const sewerArt2 = {
   },
 
   /** 황소개구리: 매끈한 몸, 눈보다 큰 고막, 고막을 감싸는 주름, 개구리헤엄으로 차는 긴 뒷다리 */
-  bullfrog(p, c, t) {
+  bullfrog(p, c, t, variant, pose) {
     const h = p.hue;
     // 빠르게 차고 천천히 접는다
     const ph = ((t % 1) + 1) % 1;
-    const e = ph < 0.3 ? sin((ph / 0.3) * PI / 2) : 0.5 + 0.5 * cos(((ph - 0.3) / 0.7) * PI);
+    // pose 가 있으면 움직임 코드가 정한 다리 뻗음(0 접음, 1 뻗음)을 그대로 쓴다
+    const e = pose ?? (ph < 0.3 ? sin((ph / 0.3) * PI / 2) : 0.5 + 0.5 * cos(((ph - 0.3) / 0.7) * PI));
     const glide = (1 - e) * 0.04;
     c.save();
     c.translate(glide, 0);
@@ -346,7 +347,7 @@ export const sewerArt2 = {
   },
 
   /** 가물치: 뱀 같은 납작한 머리, 긴 원통형 몸, 꼬리까지 이어지는 긴 등·뒷지느러미, 큰 검은 얼룩, 이빨 난 큰 입 */
-  snakehead(p, c, t) {
+  snakehead(p, c, t, variant, pose) {
     const h = p.hue;
     const pts = smooth(spine(t, 12, 2.12, -1.72, 0.26, 4.5, (u) => max(0, u - 0.15) ** 1.2 * 1.6), 3);
     const n = pts.length;
@@ -393,7 +394,7 @@ export const sewerArt2 = {
     p.body((x) => blobPath(x, [[gx + 0.05, gy + 0.05], [gx - 0.22, gy + 0.02 + fw], [gx - 0.34, gy + 0.2 + fw], [gx - 0.1, gy + 0.22]]), { x: gx, y: gy, r: 0.25, h: finCol, w: 0.03 });
     // 머리: 눈 뒤까지 찢어진 큰 입, 살짝 나온 아래턱, 송곳니, 눈 뒤 검은 줄 둘
     const [hx, hy] = pts[0];
-    const gape = 0.02 + max(0, wave(t, 0.1)) * 0.07;
+    const gape = pose === undefined ? 0.02 + max(0, wave(t, 0.1)) * 0.07 : 0.02 + pose * 0.22;
     p.fill(poly([hx + 0.02, hy + 0.04], [hx - 0.58, hy + 0.08], [hx + 0.0, hy + 0.06 + gape]), p.pal.accent(350, 30));
     for (let i = 0; i < 6; i++) {
       const x0 = hx - 0.06 - i * 0.085;

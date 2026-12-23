@@ -10,6 +10,7 @@ import { CLONE_SIZE } from '../data/species.js';
 import { SUCK_RANGE, SUCK_HALF_ANGLE } from '../game/abilities.js';
 import { drawAims, drawJetWarnings } from './overlays.js';
 import { drawSewerBack, drawSewerWater } from './sewerWorld.js';
+import { drawPoseOverlay } from './poses.js';
 import { drawTopGround, drawTopNight, drawTopLights, drawCopViews, drawLitRing } from './topdown.js';
 
 const LARGE_ON_SCREEN = 78;
@@ -38,7 +39,9 @@ const modeOf = (g, e) => {
 
 function drawEntity(c, g, e, extra = {}) {
   const px = e.r * g.cam.zoom;
-  const s = sprite(e.type, extra.mode ?? modeOf(g, e), e.phase, { large: px > LARGE_ON_SCREEN, variant: e.variant, top: !!e.top && hasArt(e.type, true) });
+  const mode = extra.mode ?? modeOf(g, e);
+  const pose = extra.mode ? undefined : e.pose;
+  const s = sprite(e.type, mode, e.phase, { large: px > LARGE_ON_SCREEN, variant: e.variant, top: !!e.top && hasArt(e.type, true), pose });
   const half = s.half * e.r;
   c.save();
   c.translate(e.x, e.y);
@@ -58,11 +61,18 @@ function drawEntity(c, g, e, extra = {}) {
     if (Math.cos(e.ang) < 0) c.scale(1, -1);
   }
   if (extra.spin) c.rotate(extra.spin);
+  // 악어의 몸 뒤집기: 옆에서 보면 몸이 위아래로 납작해졌다 뒤집힌다
+  if (e.roll) c.scale(1, Math.cos(e.roll));
   // 겁먹었거나 덮치기 직전이면 몸을 떤다
   if (e.scare > 0 || e.mode === 'windup') c.translate(rand(-1, 1) * e.r * 0.04, rand(-1, 1) * e.r * 0.04);
   // 배수관에 숨은 장어는 흐릿하게 보인다
   c.globalAlpha = (extra.alpha ?? Math.min(1, e.age * 3)) * (e.mode === 'hide' ? 0.4 : 1);
   c.drawImage(s.canvas, -half, -half, half * 2, half * 2);
+  if (pose !== undefined) {
+    // 목, 혀, 앞발처럼 멀리 뻗는 부분은 매번 따로 그린다
+    c.scale(e.r, e.r);
+    drawPoseOverlay(c, e, mode, g.time);
+  }
   c.restore();
 }
 

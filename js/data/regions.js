@@ -1,5 +1,6 @@
 /** 끝까지 못 먹는 포식자의 크기(단계). 그 지역에서 내 최대 크기(4)보다 조금 크다 */
 const PREDATOR_AT = 4.3;
+const HERON_AT = 3.3;
 
 /**
  * sizes: 단계마다 내 크기(미터). 다섯 번째 값이 주인의 크기다.
@@ -36,15 +37,16 @@ export const REGIONS = [
   },
   {
     id: 'sewer', name: '하수구', chain: true, harm: 2, form: 1, sub: 1, mech: 'sewer', walk: true,
-    sizes: [0.3, 0.6, 1, 1.8, 3],
+    sizes: [0.3, 0.4, 0.5, 0.7, 3],
     owner: 'croc',
     tiers: [
       [{ t: 'roach', s: 0.4 }, { t: 'rat', s: 0.6 }, { t: 'loach', s: 0.55 }, { t: 'larvae', s: 0.3, w: 0.7 }],
       [{ t: 'turtle', s: 0.84 }, { t: 'ratking', s: 0.8 }, { t: 'bullfrog', s: 0.8 }],
       [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }, { t: 'nutria', s: 0.8 }],
-      [{ t: 'worker', s: 0.86 }, { t: 'catfish', s: 0.86 }, { t: 'snakehead', s: 0.84 }],
+      [{ t: 'raccoon', s: 0.86 }, { t: 'catfish', s: 0.86 }, { t: 'snakehead', s: 0.84 }],
     ],
-    hazards: [{ t: 'eel', at: PREDATOR_AT }, { t: 'heron', at: PREDATOR_AT }],
+    // 왜가리는 실제 크기(약 1m)에 맞춰 너구리보다 조금 큰 정도
+    hazards: [{ t: 'eel', at: PREDATOR_AT }, { t: 'heron', at: HERON_AT }],
   },
   {
     id: 'alley', name: '뒷골목', harm: 2, form: 2, sub: 0, mech: 'alley', top: true, alert: true,
