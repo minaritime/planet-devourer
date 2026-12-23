@@ -101,13 +101,13 @@ function stride(v, x, phase) {
 }
 
 /**
- * 나는 자세(새, 익룡, 용 그림을 따름): 날 때는 다리를 끌어올려 몸 뒤로 붙인다.
- * 앞다리는 팔꿈치를 뒤로 당기고 아래팔을 가슴 밑으로 접어 앞발을 말아 쥐고(발가락이 뒤아래),
- * 뒷다리는 넓적다리를 배 밑에 붙이고 정강이와 발을 꼬리 쪽으로 뻗어 발가락이 뒤를 향한다.
- * 값은 어깨나 엉덩이에서 잰 마디 자리(k 기준)이고, rot 는 발을 뒤집은 뒤 돌리는 각도다.
+ * 나는 자세(새, 익룡, 용 그림을 따름): 날 때는 다리를 끌어올려 몸에 붙인다.
+ * 앞다리는 팔꿈치를 뒤로 당기고 아래팔을 가슴 밑으로 접어, 앞발은 발가락이 앞아래를 향하게 오므린다(12/23 사용자 지적으로 앞쪽).
+ * 뒷다리는 넓적다리를 배 밑에 붙이고 정강이와 발을 꼬리 쪽으로 뻗어 발가락이 뒤를 향한다(flip: 발을 뒤집음).
+ * 값은 어깨나 엉덩이에서 잰 마디 자리(k 기준)이고, rot 는 발을 돌리는 각도다.
  */
-const FLY_FORE = { elbow: [-0.26, 0.3], wrist: [0.1, 0.4], rot: -0.75 };
-const FLY_HIND = { knee: [0.18, 0.3], hock: [-0.36, 0.44], ankle: [-0.58, 0.46], rot: -0.3 };
+const FLY_FORE = { elbow: [-0.26, 0.3], wrist: [0.1, 0.4], rot: 0.55, flip: false };
+const FLY_HIND = { knee: [0.18, 0.3], hock: [-0.36, 0.44], ankle: [-0.58, 0.46], rot: -0.3, flip: true };
 
 /** 땅 자세의 마디 g 에서 나는 자세의 마디(at 에서 d 만큼, k 배)로 v.air 만큼 옮긴다. 공중에선 천천히 흔들린다 */
 function airJoint(v, g, at, d, k, phase) {
@@ -117,15 +117,15 @@ function airJoint(v, g, at, d, k, phase) {
   return [lerp(g[0], at[0] + d[0] * k + sway, a), lerp(g[1], at[1] + d[1] * k + sway * 0.5, a)];
 }
 
-/** 발을 ank 를 축으로 공중 자세만큼 뒤집고(발가락이 뒤로) 돌려서 그린다 */
-function airFoot(p, v, ank, rot, draw) {
+/** 발을 ank 를 축으로 공중 자세만큼 돌리고, pose.flip 이면 뒤집어(발가락이 뒤로) 그린다 */
+function airFoot(p, v, ank, { rot, flip }, draw) {
   const a = v.air ?? 0;
   if (a <= 0) return draw();
   const { c } = p;
   c.save();
   c.translate(...ank);
   c.rotate(rot * a);
-  c.scale(lerp(1, -1, a), 1);
+  if (flip) c.scale(lerp(1, -1, a), 1);
   c.translate(-ank[0], -ank[1]);
   draw();
   c.restore();
@@ -147,7 +147,7 @@ export function foreleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
   const fx = wrist[0] + 0.04 * k;
   const fy = wrist[1] + 0.22 * k;
   if (fin) finFringe(p, v, elbow, wrist, k, fin, phase);
-  airFoot(p, v, wrist, FLY_FORE.rot, () => foot(p, v, wrist, fx, fy, k, far));
+  airFoot(p, v, wrist, FLY_FORE, () => foot(p, v, wrist, fx, fy, k, far));
   part(p, v, capsule(elbow, wrist, 0.17 * k, 0.13 * k), far, 0.35 * k);
   part(p, v, capsule(sh, elbow, 0.3 * k, 0.19 * k), far, 0.45 * k);
   p.line((c) => c.arc(sh[0] - 0.02, sh[1] + 0.16 * k, 0.17 * k, 1.9, 3.6), { color: hsl(v.hue, 70, 20, 0.6), w: 0.03, glow: 0 });
@@ -169,7 +169,7 @@ export function hindleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
   const fx = ankle[0] + 0.08 * k;
   const fy = ankle[1] + 0.1 * k;
   if (fin) finFringe(p, v, knee, hock, k, fin, phase);
-  airFoot(p, v, ankle, FLY_HIND.rot, () => foot(p, v, ankle, fx, fy, k, far));
+  airFoot(p, v, ankle, FLY_HIND, () => foot(p, v, ankle, fx, fy, k, far));
   part(p, v, capsule(hock, ankle, 0.13 * k, 0.11 * k), far, 0.25 * k);
   part(p, v, capsule(knee, hock, 0.2 * k, 0.13 * k), far, 0.3 * k);
   part(p, v, capsule(hip, knee, 0.42 * k, 0.22 * k), far, 0.55 * k);
