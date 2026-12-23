@@ -1,6 +1,7 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
+import { monsterEye, BONE } from './monsterFish.js';
 
 const { sin, cos, PI } = Math;
 
@@ -35,7 +36,17 @@ function cell(p, v) {
 }
 
 /** 뱀에서 용까지 같은 뼈대로 그리고, 자랄수록 부위를 더한다 */
+/** 뒤틀린 몸: 마디마다 옆으로 꺾여 꿈틀거린다 */
+function kink(chain, t) {
+  return chain.map(([x, y], i) => {
+    const q = node(chain, i);
+    const k = sin(i * 1.3 + t * 2) * 0.13 * Math.min(1, i / 4);
+    return [x + q.nx * k, y + q.ny * k];
+  });
+}
+
 function serpent(p, v, o) {
+  if (o.twisted) v = { ...v, chain: kink(v.chain, v.t) };
   const { chain } = v;
   const n = chain.length;
   const width = (u) => o.w * (1 - u * 0.9) * (0.75 + 0.35 * sin(Math.min(1, u * 3.2) * PI * 0.5));
@@ -81,6 +92,22 @@ function serpent(p, v, o) {
     const w = width(i / n) * 0.82;
     p.line((c) => { c.moveTo(q.x + q.nx * w, q.y + q.ny * w); c.quadraticCurveTo(q.x - q.tx * 0.14, q.y - q.ty * 0.14, q.x - q.nx * w, q.y - q.ny * w); }, { color: hsl(v.hue, 100, 74, 0.5), w: 0.03, glow: 0 });
     if (o.gems && i % 3 === 0) p.dot(q.x, q.y, 0.08 * (1 - i / n / 1.6), hsl(v.hue + 150, 100, 80), 0);
+  }
+  if (o.twisted) {
+    // 등에서 솟은 뼈 가시와 몸통에 돋은 눈
+    for (let i = 3; i < n - 3; i += 3) {
+      const q = node(chain, i);
+      const w = width(i / n);
+      const s = -v.face;
+      const bx = q.x + q.nx * s * w * 0.8;
+      const by = q.y + q.ny * s * w * 0.8;
+      const len = 0.3 + 0.18 * sin(i * 2.7);
+      p.fill(poly([bx + q.tx * 0.07, by + q.ty * 0.07], [bx + q.nx * s * len - q.tx * 0.12, by + q.ny * s * len - q.ty * 0.12], [bx - q.tx * 0.07, by - q.ty * 0.07]), BONE);
+    }
+    for (const i of [6, 11, 16]) {
+      const q = node(chain, i);
+      monsterEye(p, [q.x, q.y], 0.08 * (1 - i / n / 2), v.hue);
+    }
   }
   head(p, v, o);
 }
@@ -144,24 +171,28 @@ function head(p, v, o) {
     x.closePath();
   }, { x: 0.2, y: -0.1, r: 0.85, w: 0.05 });
   // 이빨: 뿌리는 제 턱 속에 숨고, 끝은 반대쪽 턱 위로 겹친다
-  teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], side: -1, shift: 0.5 });
-  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], side: 1 });
+  teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], fangScale: o.twisted ? 2.4 : 1.75, side: -1, shift: 0.5 });
+  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], fangScale: o.twisted ? 2.6 : 1.75, side: 1 });
   // 주둥이 위 비늘 줄과 콧구멍
   for (let i = 0; i < 3; i++) p.line((x) => x.arc(0.45 + i * 0.16, -0.36 + i * 0.02, 0.08, 0.3, PI - 0.3), { color: hsl(v.hue, 100, 82, 0.35), w: 0.022, glow: 0 });
   p.dot(0.98, -0.24 - open * 0.1, 0.03, hsl(v.hue, 70, 20), 0);
   if (o.whisker) for (const s of [-1, 1]) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
   }
-  p.eye(0.28, -0.22, 0.16);
+  if (o.twisted) {
+    monsterEye(p, [0.3, -0.22], 0.14, v.hue);
+    monsterEye(p, [0.04, -0.34], 0.075, v.hue);
+  } else p.eye(0.28, -0.22, 0.16);
   c.restore();
 }
 
 export function drawFlagellate(p, v, form) {
   if (form === 0) return cell(p, v);
   const s = v.sub;
-  if (form === 1) return serpent(p, v, { len: 4, w: 0.44, fin: 0.3 + s * 0.14, finStep: 2, finHue: -28, tuft: 0.9, head: 0.86, horns: s, legs: 0 });
+  // 2단계: 뿔도 다리도 없는 기본 바다뱀, 3단계: 형상이 보이는 용, 4단계: 꺾이고 눈과 뼈 가시가 돋은 괴물 용
+  if (form === 1) return serpent(p, v, { len: 4, w: 0.42, fin: 0.16 + s * 0.05, finStep: 3, finHue: -28, tuft: 0.7, head: 0.86, horns: 0, legs: 0 });
   if (form === 2) return serpent(p, v, { len: 6, w: 0.46, fin: 0.34 + s * 0.05, finStep: 2, finHue: -36, tuft: 1.2, head: 1, horns: 1 + (s > 0), mane: true, whisker: true, legs: 2 + (s > 1 ? 2 : 0), wings: 0.8 + s * 0.22 });
-  if (form === 3) return serpent(p, v, { len: 7, w: 0.46, fin: 0.42, finStep: 2, finHue: 130, tuft: 1.4, head: 1.05, horns: 2, mane: true, whisker: true, legs: 2, wings: 1.15 + s * 0.2, light: true, gems: true });
+  if (form === 3) return serpent(p, v, { len: 7, w: 0.46, fin: 0.42, finStep: 2, finHue: 130, tuft: 1.4, head: 1.05, horns: 3, mane: true, whisker: true, legs: 2, wings: 1.15 + s * 0.2, twisted: true });
   const { c } = p;
   const g = c.createRadialGradient(0, 0, 0.2, 0, 0, 3);
   g.addColorStop(0, hsl(v.hue, 100, 70, 0.5)); g.addColorStop(1, 'transparent');

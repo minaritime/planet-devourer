@@ -1,5 +1,5 @@
 import { TAU } from '../util.js';
-import { blobPath, curvePath, oval, circle, poly, hsl } from './pen.js';
+import { blobPath, oval, circle, poly, hsl } from './pen.js';
 import { monsterFish } from './monsterFish.js';
 
 const { sin, cos, exp, PI } = Math;
@@ -34,34 +34,6 @@ function drop(p, v) {
   for (const [x, y, r] of eyes) p.eye(x, y, r);
 }
 
-function allMouth(p, v) {
-  const n = 48;
-  const pulse = 1 + 0.03 * sin(v.t * 3);
-  for (let i = 0; i < 16 + v.sub * 6; i++) {
-    const a = (i / (16 + v.sub * 6)) * TAU + v.t * 0.12;
-    const pts = [];
-    for (let j = 0; j <= 6; j++) { const u = j / 6; const b = a + sin(v.t * 2.4 + i * 1.7 + u * 3) * 0.22 * u; pts.push([cos(b) * (0.9 + u * (0.55 + 0.2 * v.grow)), sin(b) * (0.9 + u * (0.55 + 0.2 * v.grow))]); }
-    p.line((c) => curvePath(c, pts), { w: 0.1, color: hsl(v.hue, 80, 45) });
-    p.dot(pts[6][0], pts[6][1], 0.06, hsl(v.hue + 40, 100, 78), 0);
-  }
-  const rim = [];
-  for (let i = 0; i < n; i++) { const a = (i / n) * TAU; const r = pulse * (1.02 + 0.05 * sin(9 * a + v.t * 1.4)); rim.push([cos(a) * r, sin(a) * r]); }
-  p.body((c) => blobPath(c, rim), { r: 1.15, w: 0.06 });
-  const open = 0.68 + v.mouth * 0.1 + v.act * 0.12;
-  const g = p.c.createRadialGradient(0, 0, 0, 0, 0, open);
-  g.addColorStop(0, hsl(v.hue, 100, 82)); g.addColorStop(0.16, hsl(v.hue + 20, 100, 45)); g.addColorStop(0.5, 'hsl(330 90% 14%)'); g.addColorStop(1, '#050006');
-  p.fill(circle(0, 0, open), g);
-  [[open, 20, 0.2, 0.5], [open * 0.74, 15, 0.16, -0.8], [open * 0.48, 11, 0.12, 1.2]].forEach(([r, k, len, spin]) => {
-    for (let i = 0; i < k; i++) {
-      const a = (i / k) * TAU + v.t * spin * 0.4;
-      const w = (PI / k) * 0.62;
-      p.fill(poly([cos(a - w) * r, sin(a - w) * r], [cos(a) * (r - len), sin(a) * (r - len)], [cos(a + w) * r, sin(a + w) * r]), 'hsl(45 60% 94%)');
-    }
-  });
-  for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.2; p.eye(cos(a) * 0.87, sin(a) * 0.87, 0.1 + 0.03 * (i % 2), 0.2); }
-  swallowed(p, v, 0.3);
-}
-
 function livingHole(p, v) {
   const { c } = p;
   const halo = c.createRadialGradient(0, 0, 0.6, 0, 0, 2.7);
@@ -89,13 +61,15 @@ function livingHole(p, v) {
 
 export function drawAmoeba(p, v, form) {
   if (form === 0) return drop(p, v);
-  // 바다와 하수구에서는 괴물 물고기, 사람 사는 곳에서는 다리로 걷는 괴물 물고기
+  // 2단계: 기본 부위만 있는 작은 물고기, 3단계: 형상이 보이는 물고기(걷는 다리), 4단계: 조금 뒤틀리고 괴물 요소가 붙은 물고기
   if (form === 1) {
-    return monsterFish(p, v, { spikes: 4 + v.sub, spikeLen: 0.3 + v.sub * 0.06, teeth: 4 + (v.sub > 1), dots: 4 + v.sub, plates: 0, legs: 0, lure: v.sub > 1, extraEyes: [] });
+    return monsterFish(p, v, { shape: 'small', basic: true, eye: 0.19, tooth: 0.1, fang: 1, spikes: 3, spikeLen: 0.16 + v.sub * 0.03, teeth: 4, dots: 0, plates: 0, legs: 0, lure: false, extraEyes: [] });
   }
   if (form === 2) {
-    return monsterFish(p, v, { spikes: 7 + v.sub, spikeLen: 0.45 + v.sub * 0.1, teeth: 5 + (v.sub > 1), dots: 7, plates: 2 + v.sub, legs: 2 + (v.sub > 0 ? 2 : 0), lure: true, extraEyes: [[0.36, -0.52, 0.07], [0.18, -0.6, 0.055], ...(v.sub > 1 ? [[0.0, -0.66, 0.045]] : [])] });
+    return monsterFish(p, v, { shape: 'fish', eye: 0.16, tooth: 0.14, fang: 1.6, spikes: 6 + v.sub, spikeLen: 0.3 + v.sub * 0.06, teeth: 5, dots: 4 + v.sub, plates: 0, legs: 2 + (v.sub > 0 ? 2 : 0), lure: false, extraEyes: [] });
   }
-  if (form === 3) return allMouth(p, v);
+  if (form === 3) {
+    return monsterFish(p, v, { shape: 'twisted', eye: 0.16, tooth: 0.16, fang: 2.5, spikes: 9 + v.sub, spikeLen: 0.5, teeth: 6, dots: 8, plates: 3, legs: 3, lure: true, extraEyes: [[0.36, -0.55, 0.075], [0.14, -0.66, 0.055], [-0.25, -0.6, 0.08], [-0.95, -0.36, 0.055], [0.02, 0.42, 0.06]] });
+  }
   return livingHole(p, v);
 }

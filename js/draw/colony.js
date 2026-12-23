@@ -1,5 +1,6 @@
 import { TAU, hash } from '../util.js';
 import { blobPath, curvePath, ribbon, circle, oval, poly, hsl } from './pen.js';
+import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
 
 const { sin, cos, sqrt, PI } = Math;
 const GOLDEN = 2.39996;
@@ -48,62 +49,90 @@ function arm(p, v, x, y, a, len, w, i, beads) {
 
 function bell(p, v) {
   const s = 1 + 0.07 * sin(v.t * 4);
-  const n = 9 + v.sub * 3;
+  // 2단계: 종 모양 몸, 촉수 몇 가닥, 눈만 있는 기본 해파리
+  const n = 5 + v.sub;
   p.c.save();
   p.c.rotate(cos(v.ang) * v.speed * 0.35);
-  for (let i = 0; i < n; i++) arm(p, v, -0.8 + (i / (n - 1)) * 1.6, 0.25, PI / 2 + ((i / (n - 1)) - 0.5) * -0.5, 1.5 + 0.3 * sin(i * 2) + v.grow * 0.3, i % 3 === 0 ? 0.11 : 0.05, i, 2);
+  for (let i = 0; i < n; i++) arm(p, v, -0.7 + (i / (n - 1)) * 1.4, 0.25, PI / 2 + ((i / (n - 1)) - 0.5) * -0.5, 1.4 + 0.3 * sin(i * 2) + v.grow * 0.3, 0.07, i, 9);
   p.body((c) => {
     c.moveTo(-1.1 * s, 0.28); c.bezierCurveTo(-1.2 * s, -1.4, 1.2 * s, -1.4, 1.1 * s, 0.28);
     for (let i = 0; i < 6; i++) { const x1 = 1.1 * s - (i + 1) * (2.2 * s / 6); c.quadraticCurveTo(x1 + s * 0.18, 0.54, x1, 0.28); }
   }, { y: -0.25, r: 1.2, w: 0.06 });
-  for (let i = 0; i < 10; i++) { const a = PI + 0.3 + (i / 9) * (PI - 0.6); cell(p, cos(a) * 0.78 * s, sin(a) * 0.72 * s + 0.12, 0.17, v.hue + 40 - i * 7); }
-  for (let i = 0; i < 4 + v.sub * 2; i++) cell(p, -0.45 + (i % 4) * 0.3, -0.02 - Math.floor(i / 4) * 0.28 + 0.05 * sin(v.t * 3 + i), 0.14, v.hue - 20);
   p.c.restore();
   p.c.save(); p.c.translate(0, -0.18); p.c.rotate(v.ang); p.eye(0, 0, 0.3); p.c.restore();
 }
 
-function forest(p, v) {
-  const n = 11 + v.sub * 3;
-  for (let i = 0; i < n; i++) {
-    const a = PI * 0.06 + (i / (n - 1)) * PI * 0.88;
-    arm(p, v, cos(a) * 0.55, sin(a) * 0.4 + 0.1, a + sin(i) * 0.1, 1.35 + 0.35 * sin(i * 2.7) + v.sub * 0.15, 0.2, i, 3);
+/** 빨판 달린 굵은 촉수. 땅(발바닥 높이) 아래로는 내려가지 않고 바닥을 따라 눕는다 */
+function tentacle(p, v, x, y, a, len, w, i, hooks) {
+  const pts = [];
+  for (let j = 0; j <= 10; j++) {
+    const u = j / 10;
+    // 바깥쪽 촉수일수록 옆으로 뻗고 끝은 위로 말린다
+    const side = Math.sign(cos(a)) || 1;
+    const b = a - side * u * u * 1.5 + sin(v.t * 2.2 + i * 1.7 + u * 3.5) * 0.35 * u;
+    pts.push([x + cos(b) * len * u - cos(v.ang) * v.speed * u * u, Math.min(FOOT_Y, y + sin(b) * len * u)]);
   }
-  for (let i = 0; i < 6 + v.sub; i++) {
-    const a = -PI * 0.12 - (i / (5 + v.sub)) * PI * 0.76;
-    const [x, y] = arm(p, v, cos(a) * 0.6, sin(a) * 0.55, a, 0.95 + 0.25 * sin(i * 3), 0.15, i + 20, 4);
-    p.c.save(); p.c.translate(x, y); p.c.rotate(v.ang); p.eye(0, 0, 0.13); p.c.restore();
+  p.body((c) => blobPath(c, ribbon(pts, (u) => w * (1 - u * 0.8))), { x, y: y + 0.4, r: len, w: 0.04 });
+  for (let j = 2; j < 10; j++) {
+    const [px, py] = pts[j];
+    const r = w * (1 - (j / 10) * 0.8) * 0.32;
+    if (hooks && j % 3 === 0) p.fill(poly([px - r, py], [px + r * 0.4, py - r * 2.6], [px + r, py]), BONE);
+    else p.dot(px, py, r, hsl(v.hue + 30, 70, 85, 0.8), 0);
   }
-  p.body((c) => {
-    const pts = [];
-    for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; const r = 0.92 + 0.1 * sin(i * 2.6) + 0.03 * sin(v.t * 3 + i); pts.push([cos(a) * r, sin(a) * r * 0.86]); }
-    blobPath(c, pts);
-  }, { r: 1.05, w: 0.06 });
-  for (let i = 1; i < 16; i++) { const a = i * GOLDEN; const d = 0.2 * sqrt(i); cell(p, cos(a) * d, sin(a) * d * 0.86, 0.17 + 0.05 * sin(i * 1.7), v.hue + ((i * 23) % 60) - 30, i % 5 === 0); }
-  p.c.save(); p.c.rotate(v.ang); p.eye(0.05, 0, 0.36); p.c.restore();
 }
 
-function fortress(p, v) {
-  const rings = 2 + v.sub;
-  for (let k = rings - 1; k >= 0; k--) {
-    const r = 0.92 + k * 0.4;
-    const n = 6 + k * 3;
-    const spin = v.t * (k % 2 ? -0.22 : 0.3);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + spin;
-      const w = (PI / n) * 0.84;
-      const r2 = r + 0.3;
-      const at = (b, q) => [cos(b) * q, sin(b) * q];
-      const cx = cos(a) * (r + 0.15);
-      const cy = sin(a) * (r + 0.15);
-      p.body(poly(at(a - w, r), at(a - w * 0.86, r2), at(a, r2 + 0.09), at(a + w * 0.86, r2), at(a + w, r)), { x: cx, y: cy, r: 0.4, h: v.hue + k * 18, w: 0.04 });
-      p.dot(cx, cy, 0.05, hsl(46, 100, 78), 0);
-      if (i % 3 === 0) p.line((c) => { c.moveTo(...at(a, r2 + 0.08)); c.lineTo(...at(a, r2 + 0.32)); }, { w: 0.05 });
-    }
+/** 크라켄의 머리(외투막). lumpy 면 혹이 돋아 울퉁불퉁하다 */
+function mantle(p, v, lumpy) {
+  const pts = [];
+  for (let i = 0; i <= 20; i++) {
+    const a = PI + (i / 20) * PI;
+    const bump = lumpy ? 0.09 * sin(i * 2.9 + v.t * 1.5) + 0.06 * sin(i * 5.3) : 0;
+    const r = 1 + bump + 0.03 * sin(v.t * 3);
+    pts.push([cos(a) * 0.95 * r, -0.05 + sin(a) * 1.3 * r]);
   }
-  p.body(circle(0, 0, 0.84), { r: 0.84, w: 0.05 });
-  for (let i = 0; i < 14; i++) { const a = i * GOLDEN; const d = 0.36 + 0.08 * sqrt(i); cell(p, cos(a) * d, sin(a) * d, 0.13, v.hue + ((i * 31) % 70) - 35); }
-  p.c.save(); p.c.rotate(v.ang); p.eye(0, 0, 0.4); p.c.restore();
-  for (let i = 0; i < 5; i++) { const a = v.t * 0.9 + (i / 5) * TAU; const d = 1.45 + rings * 0.22; cell(p, cos(a) * d, sin(a) * d * 0.8, 0.13, v.hue + 40); }
+  // 옆지느러미
+  for (const s of [-1, 1]) p.body(poly([s * 0.8, -0.9], [s * 1.25, -1.25 + sin(v.t * 3) * 0.08], [s * 0.88, -0.45]), { x: s, y: -0.9, r: 0.4, h: v.hue + 30, w: 0.035 });
+  p.body((c) => {
+    c.moveTo(...pts[0]);
+    for (let i = 1; i < pts.length; i++) c.quadraticCurveTo(...pts[i - 1], (pts[i - 1][0] + pts[i][0]) / 2, (pts[i - 1][1] + pts[i][1]) / 2);
+    c.lineTo(...pts[pts.length - 1]);
+    c.quadraticCurveTo(0.5, 0.55, 0, 0.5);
+    c.quadraticCurveTo(-0.5, 0.55, ...pts[0]);
+  }, { y: -0.4, r: 1.3, w: 0.06 });
+}
+
+/** 3단계: 형상이 분명한 크라켄. 큰 머리, 큰 눈, 빨판 달린 굵은 촉수 여덟 */
+function kraken(p, v) {
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    tentacle(p, v, -0.6 + u * 1.2, 0.3, PI / 2 - (u - 0.5) * 1.8, 1.2 + 0.15 * sin(i * 2.3) + v.sub * 0.1, 0.2, i, false);
+  }
+  mantle(p, v, false);
+  for (let i = 0; i < 7; i++) p.dot(-0.5 + (i % 4) * 0.33, -1.0 + Math.floor(i / 4) * 0.35 + 0.1 * sin(i), 0.07, hsl(v.hue + 40, 100, 78), 0);
+  p.c.save(); p.c.translate(0.2, -0.2); p.c.rotate(v.ang); p.eye(0, 0, 0.3); p.c.restore();
+}
+
+/** 4단계: 조금 뒤틀린 괴물 크라켄. 혹, 괴물 눈 여럿, 이빨 달린 둥근 입, 갈고리 촉수 */
+function twistedKraken(p, v) {
+  const n = 9;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1);
+    tentacle(p, v, -0.65 + u * 1.3, 0.3, PI / 2 - (u - 0.5) * 2 + 0.2 * sin(i * 3.1), 1.15 + 0.35 * sin(i * 4.3) + v.sub * 0.1, 0.22, i, true);
+  }
+  mantle(p, v, true);
+  // 고름처럼 부푼 세포 혹
+  for (let i = 0; i < 5; i++) cell(p, -0.65 + i * 0.32, -1.05 + 0.25 * sin(i * 2.2), 0.1 + 0.04 * sin(i * 1.7), v.hue + 50);
+  // 몸 아래쪽의 이빨 달린 둥근 입
+  const mo = 0.24 + v.mouth * 0.1 + v.act * 0.08;
+  p.fill(circle(-0.05, 0.22, mo), '#12020a');
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * TAU + v.t * 0.3;
+    const w = (PI / 12) * 0.7;
+    p.fill(poly([-0.05 + cos(a - w) * mo, 0.22 + sin(a - w) * mo], [-0.05 + cos(a) * mo * 0.5, 0.22 + sin(a) * mo * 0.5], [-0.05 + cos(a + w) * mo, 0.22 + sin(a + w) * mo]), 'hsl(40 60% 92%)');
+  }
+  monsterEye(p, [0.25, -0.35], 0.22, v.hue);
+  for (const [x, y, r] of [[-0.3, -0.55, 0.12], [-0.05, -0.85, 0.09], [0.55, -0.75, 0.08], [-0.6, -0.2, 0.07]]) monsterEye(p, [x, y], r, v.hue);
 }
 
 /** 행성 하나를 통째로 감싼 그물 */
@@ -137,5 +166,6 @@ function globe(p, v) {
 export const drawClone = (p, v) => cluster(p, v);
 
 export function drawColony(p, v, form) {
-  [cluster, bell, forest, fortress, globe][form](p, v);
+  // 2단계: 기본 해파리, 3단계: 크라켄, 4단계: 뒤틀린 괴물 크라켄
+  [cluster, bell, kraken, twistedKraken, globe][form](p, v);
 }
