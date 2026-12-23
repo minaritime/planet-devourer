@@ -1,5 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
+import { turnAround, mouthInside, teethAlong, gumLine } from './jaws.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -33,17 +34,20 @@ function drop(p, v) {
   for (const [x, y, r] of eyes) p.eye(x, y, r);
 }
 
+/** 입꼬리(경첩). 아래턱은 여기를 중심으로 돌아간다 */
+const HINGE = [-0.05, 0.1];
+
 /** 큰 입을 가진 몸. 바다에서는 물고기, 도시에서는 괴수가 된다 */
 function maw(p, v, o) {
   const open = 0.16 + v.mouth * 0.62 + v.act * 0.3;
   const wag = sin(v.t * 5);
   if (o.legs) {
     for (let i = 0; i < o.legs; i++) {
-      const x0 = 0.4 - (i / (o.legs - 1)) * 1.25;
+      const x0 = 0.3 - (i / (o.legs - 1)) * 1.1;
       const pts = [];
       for (let j = 0; j <= 6; j++) {
         const u = j / 6;
-        pts.push([x0 - u * 0.35 + sin(v.t * 4 + i * 1.3 + u * 3) * 0.2 * u, 0.6 + u * (0.95 + 0.15 * sin(i * 2))]);
+        pts.push([x0 - u * 0.35 + sin(v.t * 4 + i * 1.3 + u * 3) * 0.2 * u, 0.55 + u * (0.95 + 0.15 * sin(i * 2))]);
       }
       p.body((c) => blobPath(c, ribbon(pts, (u) => 0.17 * (1 - u) + 0.03)), { y: 1, r: 0.8, w: 0.04 });
     }
@@ -54,27 +58,68 @@ function maw(p, v, o) {
   p.body(poly([tx + 0.2, ty], [tx - 0.5, ty - 0.52 + wag * 0.1], [tx - 0.25, ty], [tx - 0.5, ty + 0.52 + wag * 0.1]), { x: tx, y: ty, r: 0.6, h: v.hue + 30, w: 0.045 });
   p.body((c) => blobPath(c, ribbon(tail, (u) => 0.58 * (1 - u) + 0.07)), { x: -1, r: 1 });
   for (let i = 0; i < o.spikes; i++) {
-    const a = -PI * 0.42 - (i / Math.max(1, o.spikes - 1)) * PI * 0.5;
+    const a = -PI * 0.4 - (i / Math.max(1, o.spikes - 1)) * PI * 0.52;
     const len = o.spikeLen * (1 + 0.3 * sin(i * 1.9));
-    p.body(poly([cos(a - 0.1) * 0.92, sin(a - 0.1) * 0.86], [cos(a - 0.12) * (1 + len), sin(a - 0.12) * (0.95 + len)], [cos(a + 0.12) * 0.92, sin(a + 0.12) * 0.86]), { x: cos(a), y: sin(a), r: 0.4, h: v.hue + 30, w: 0.04 });
+    p.body(poly([cos(a - 0.1) * 0.9, sin(a - 0.1) * 0.86], [cos(a - 0.14) * (1 + len), sin(a - 0.14) * (0.95 + len)], [cos(a + 0.12) * 0.9, sin(a + 0.12) * 0.86]), { x: cos(a), y: sin(a), r: 0.4, h: v.hue + 30, w: 0.04 });
   }
-  const upper = [[1.12, -0.18 - open], [0.72, -0.62 - open * 0.55], [0, -1], [-0.7, -0.78], [-1, 0], [-0.7, 0.74], [0, 0.98], [0.7, 0.72 + open * 0.5], [1.1, 0.3 + open], [0.5, 0.34 + open * 0.35], [0.02, 0.05], [0.5, -0.16 - open * 0.35]];
-  p.fill((c) => blobPath(c, [[0.95, -0.3 - open * 0.6], [0.1, -0.35], [-0.15, 0.05], [0.1, 0.45], [0.95, 0.4 + open * 0.6]]), 'hsl(340 80% 10%)');
-  p.fill(circle(0.12, 0.05, 0.22), hsl(v.hue, 100, 62, 0.25 + v.mouth * 0.4));
-  p.body((c) => blobPath(c, upper), { r: 1.15, w: 0.065 });
-  for (let i = 0; i < o.teeth; i++) {
-    const u = (i + 0.5) / o.teeth;
-    const x = 0.24 + u * 0.72;
-    const yu = -0.12 - u * (0.1 + open * 0.82);
-    const yl = 0.18 + u * (0.12 + open * 0.82);
-    const k = 0.15 + 0.07 * (i % 2);
-    p.fill(poly([x - 0.06, yu], [x + 0.06, yu - 0.02], [x + 0.01, yu + k]), '#fff');
-    p.fill(poly([x - 0.06, yl], [x + 0.06, yl + 0.02], [x + 0.01, yl - k]), '#fff');
+  // 가슴지느러미
+  p.body((c) => blobPath(c, [[-0.2, 0.35], [-0.55, 0.62 + wag * 0.06], [-0.78, 0.5 + wag * 0.08], [-0.45, 0.3]]), { x: -0.45, y: 0.45, r: 0.4, h: v.hue + 30, w: 0.035 });
+
+  const snout = [1.12, -0.08 - open * 0.12];
+  const up = [HINGE, [0.55, 0.04], snout];
+  const turn = turnAround(HINGE, 0.06 + open * 0.78);
+  // 아래턱이 위턱보다 조금 앞으로 나온 주걱턱
+  const low = [HINGE, [0.55, 0.26], [1.14, 0.1]].map(turn);
+  mouthInside(p, up, low, v.hue);
+
+  // 머리와 몸: 위 잇몸선에서 시작해 주둥이, 이마, 등, 배를 돌아 입꼬리로 온다
+  p.body((c) => {
+    c.moveTo(...HINGE); c.quadraticCurveTo(...up[1], ...snout);
+    c.quadraticCurveTo(1.16, -0.46 - open * 0.08, 0.74, -0.74);
+    c.quadraticCurveTo(0.2, -1.06, -0.45, -0.88);
+    c.quadraticCurveTo(-1.06, -0.6, -1.03, -0.02);
+    c.quadraticCurveTo(-0.96, 0.64, -0.44, 0.76);
+    c.quadraticCurveTo(-0.12, 0.8, -0.12, 0.45);
+    c.quadraticCurveTo(-0.12, 0.2, ...HINGE);
+    c.closePath();
+  }, { r: 1.15, w: 0.065 });
+  // 배 쪽 밝은 띠, 등 비늘, 아가미
+  p.fill((c) => c.ellipse(-0.42, 0.42, 0.52, 0.24, -0.15, 0, TAU), hsl(v.hue + 20, 90, 80, 0.22));
+  for (let i = 0; i < 9; i++) {
+    const x = -0.75 + (i % 5) * 0.24 + (i > 4 ? 0.12 : 0);
+    const y = -0.55 + (i > 4 ? 0.2 : 0);
+    p.line((c) => c.arc(x, y, 0.1, 0.2, PI - 0.2), { color: hsl(v.hue, 100, 82, 0.28), w: 0.025, glow: 0 });
   }
-  swallowed(p, v, 0.55);
-  p.fill(circle(-0.4, 0.3, 0.2 + 0.03 * sin(v.t * 3)), hsl(v.hue + 60, 100, 70, 0.55));
-  for (let i = 0; i < o.dots; i++) p.dot(-0.72 + i * 0.2, -0.36 + 0.12 * sin(i * 1.4), 0.05, hsl(v.hue, 100, 80), 0);
-  for (const [x, y, r] of o.eyes) p.eye(x, y - open * 0.3, r);
+  for (let i = 0; i < 3; i++) {
+    const x = -0.12 - i * 0.13;
+    p.line((c) => { c.moveTo(x + 0.06, -0.3); c.quadraticCurveTo(x - 0.06, 0.05, x + 0.04, 0.38); }, { color: hsl(v.hue, 70, 28, 0.75), w: 0.035, glow: 0 });
+  }
+  teethAlong(p, up, { n: o.teeth, size: 0.19, fangs: [o.teeth - 2], side: 1 });
+  gumLine(p, up);
+
+  // 아래턱: 잇몸선, 턱끝, 턱 밑을 함께 돌린다. 몸 위에 얹어 턱뼈가 드러나게 한다
+  const jaw = [[1.24, 0.34], [0.92, 0.58], [0.35, 0.72], [-0.15, 0.56], [-0.24, 0.3]].map(turn);
+  p.body((c) => {
+    c.moveTo(...low[0]); c.quadraticCurveTo(...low[1], ...low[2]);
+    c.quadraticCurveTo(...jaw[0], ...jaw[1]); c.quadraticCurveTo(...jaw[2], ...jaw[3]); c.quadraticCurveTo(...jaw[4], ...low[0]); c.closePath();
+  }, { x: 0.45, y: 0.4, r: 0.75, w: 0.055 });
+  p.line((c) => { const a = jaw[2]; const b = jaw[1]; c.moveTo(a[0] - 0.2, a[1] - 0.12); c.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.14, b[0] - 0.05, b[1] - 0.12); }, { color: hsl(v.hue, 100, 85, 0.3), w: 0.03, glow: 0 });
+  teethAlong(p, low, { n: o.teeth - 1, size: 0.17, fangs: [o.teeth - 2], side: -1 });
+  gumLine(p, low);
+  p.dot(1.02, -0.32 - open * 0.1, 0.035, hsl(v.hue, 70, 22), 0);
+
+  swallowed(p, v, 0.45);
+  for (let i = 0; i < o.dots; i++) p.dot(-0.7 + i * 0.17, -0.2 + 0.1 * sin(i * 1.4), 0.045, hsl(v.hue, 100, 80), 0);
+  for (const [x, y, r] of o.eyes) {
+    p.eye(x, y - open * 0.08, r);
+    // 앞으로 내려오는 눈썹 뼈로 사나운 얼굴을 만든다
+    p.line((c) => { c.moveTo(x - r * 1.25, y - open * 0.08 - r * 1.25); c.quadraticCurveTo(x, y - open * 0.08 - r * 1.55, x + r * 1.35, y - open * 0.08 - r * 0.55); }, { color: hsl(v.hue, 80, 24), w: r * 0.42, glow: 0 });
+  }
+  if (o.lure) {
+    const bob = sin(v.t * 3) * 0.06;
+    p.line((c) => { c.moveTo(0.45, -0.85); c.bezierCurveTo(0.6, -1.5, 1.2, -1.5, 1.35, -1.05 + bob); }, { w: 0.045 });
+    p.dot(1.35, -1.0 + bob, 0.11, hsl(v.hue + 60, 100, 80), 0.4);
+  }
 }
 
 function allMouth(p, v) {
@@ -133,10 +178,10 @@ function livingHole(p, v) {
 export function drawAmoeba(p, v, form) {
   if (form === 0) return drop(p, v);
   if (form === 1) {
-    return maw(p, v, { tail: 1 + v.sub * 0.2, spikes: 2 + v.sub * 2, spikeLen: 0.28, teeth: 5 + v.sub, dots: 5, legs: v.sub ? 3 : 0, eyes: v.sub ? [[0.34, -0.55, 0.19], [0.02, -0.7, 0.12]] : [[0.34, -0.52, 0.2]] });
+    return maw(p, v, { tail: 1 + v.sub * 0.2, spikes: 2 + v.sub * 2, spikeLen: 0.28, teeth: 4 + (v.sub > 1), dots: 5, legs: v.sub ? 3 : 0, lure: v.sub > 1, eyes: v.sub ? [[0.34, -0.55, 0.19], [0.02, -0.7, 0.12]] : [[0.34, -0.52, 0.2]] });
   }
   if (form === 2) {
-    return maw(p, v, { tail: 1.3, spikes: 5 + v.sub * 2, spikeLen: 0.42 + v.sub * 0.12, teeth: 7 + v.sub, dots: 6, legs: 4 + v.sub, eyes: [[0.4, -0.52, 0.17], [0.1, -0.68, 0.13], [-0.18, -0.72, 0.1], ...(v.sub > 1 ? [[-0.42, -0.62, 0.08]] : [])] });
+    return maw(p, v, { tail: 1.3, spikes: 5 + v.sub * 2, spikeLen: 0.42 + v.sub * 0.12, teeth: 5 + (v.sub > 1), dots: 6, legs: 4 + v.sub, lure: true, eyes: [[0.4, -0.52, 0.17], [0.1, -0.68, 0.13], [-0.18, -0.72, 0.1], ...(v.sub > 1 ? [[-0.42, -0.62, 0.08]] : [])] });
   }
   if (form === 3) return allMouth(p, v);
   return livingHole(p, v);

@@ -1,5 +1,6 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
+import { turnAround, mouthInside, teethAlong, gumLine } from './jaws.js';
 
 const { sin, cos, PI } = Math;
 
@@ -120,18 +121,38 @@ function head(p, v, o) {
     const k = 1 - i * 0.24;
     p.body((x) => { x.moveTo(0.02 - i * 0.22, -0.36); x.quadraticCurveTo(-0.25 - i * 0.2, -0.95 * k, -0.85 * k - i * 0.1, -1.05 * k); x.quadraticCurveTo(-0.42 - i * 0.2, -0.72 * k, -0.22 - i * 0.22, -0.3); x.closePath(); }, { x: -0.3, y: -0.7, r: 0.6, h: 46, w: 0.04 });
   }
-  p.body((x) => blobPath(x, [[0.95, 0.18 + open], [0.5, 0.12 + open * 0.5], [0, 0.05], [-0.4, 0.2], [0, 0.44], [0.6, 0.4 + open]]), { x: 0.3, y: 0.3, r: 0.7, w: 0.045 });
-  p.fill(poly([0.05, 0.05], [0.92, -0.05 - open * 0.5], [0.88, 0.2 + open]), 'hsl(345 90% 16%)');
-  p.body((x) => blobPath(x, [[1.12, -0.1 - open * 0.7], [0.92, -0.32 - open * 0.6], [0.45, -0.4 - open * 0.2], [0.05, -0.54], [-0.45, -0.4], [-0.52, 0.08], [-0.1, 0.14], [0.5, 0.02 - open * 0.3]]), { x: 0.2, y: -0.15, r: 0.85, w: 0.05 });
-  for (let i = 0; i < 5; i++) {
-    const x = 0.42 + i * 0.13;
-    p.fill(poly([x, -0.02 - open * (0.3 + i * 0.08)], [x + 0.09, -0.03 - open * (0.34 + i * 0.08)], [x + 0.05, 0.13 - open * 0.3]), '#fff');
-    p.fill(poly([x, 0.2 + open * (0.45 + i * 0.1)], [x + 0.09, 0.2 + open * (0.5 + i * 0.1)], [x + 0.05, 0.06 + open * 0.4]), '#fff');
-  }
+  const H = [0, 0.1];
+  const snout = [1.1, -0.04 - open * 0.12];
+  const up = [H, [0.55, 0.05], snout];
+  const turn = turnAround(H, 0.05 + open * 0.95);
+  const low = [H, [0.5, 0.17], [1, 0.14]].map(turn);
+  mouthInside(p, up, low, v.hue);
+  const jaw = [[1.06, 0.27], [0.8, 0.34], [0.3, 0.44], [-0.2, 0.3]].map(turn);
+  p.body((x) => {
+    x.moveTo(...low[0]); x.quadraticCurveTo(...low[1], ...low[2]);
+    x.quadraticCurveTo(...jaw[0], ...jaw[1]); x.quadraticCurveTo(...jaw[2], ...jaw[3]); x.closePath();
+  }, { x: 0.4, y: 0.3, r: 0.6, w: 0.045 });
+  teethAlong(p, low, { n: 5, size: 0.1, fangs: [3], side: -1 });
+  gumLine(p, low, 0.04);
+  p.body((x) => {
+    x.moveTo(...H); x.quadraticCurveTo(...up[1], ...snout);
+    x.quadraticCurveTo(1.18, -0.3 - open * 0.08, 0.9, -0.36);
+    x.quadraticCurveTo(0.5, -0.42, 0.1, -0.56);
+    x.quadraticCurveTo(-0.45, -0.56, -0.55, -0.1);
+    x.quadraticCurveTo(-0.5, 0.22, -0.15, 0.24);
+    x.quadraticCurveTo(-0.04, 0.2, ...H);
+    x.closePath();
+  }, { x: 0.2, y: -0.15, r: 0.85, w: 0.05 });
+  // 주둥이 위 비늘 줄과 콧구멍
+  for (let i = 0; i < 3; i++) p.line((x) => x.arc(0.45 + i * 0.16, -0.36 + i * 0.02, 0.08, 0.3, PI - 0.3), { color: hsl(v.hue, 100, 82, 0.35), w: 0.022, glow: 0 });
+  p.dot(0.98, -0.24 - open * 0.1, 0.03, hsl(v.hue, 70, 20), 0);
+  teethAlong(p, up, { n: 6, size: 0.11, fangs: [4], side: 1 });
+  gumLine(p, up, 0.04);
   if (o.whisker) for (const s of [-1, 1]) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
   }
   p.eye(0.28, -0.22, 0.16);
+  p.line((x) => { x.moveTo(0.08, -0.4); x.quadraticCurveTo(0.28, -0.48, 0.5, -0.3); }, { color: hsl(v.hue, 80, 24), w: 0.06, glow: 0 });
   c.restore();
 }
 
