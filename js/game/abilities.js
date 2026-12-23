@@ -31,6 +31,9 @@ export function movePlayer(g, dt, input, R) {
   const dir = active ? input.direction(g) : { x: 0, y: 0 };
   const jump = active && input.jumpPressed(g);
   const dashing = g.spec.id === 'flagellate' && p.act > 0;
+  // 땅을 딛고 있지 않으면(날거나 헤엄치거나 뛰어오른 중) 그림에서 다리를 접는다
+  const grounded = walking(g, p) ? p.onGround : g.region.top || (g.region.ground && g.region.mech !== 'sewer' && p.y >= -p.r * 0.95);
+  p.airK = damp(p.airK ?? (grounded ? 0 : 1), grounded ? 0 : 1, 7, dt);
   if (walking(g, p)) {
     if (dashing) { p.vx = Math.cos(p.dashAng) * DASH_SPEED * R; p.vy = Math.sin(p.dashAng) * DASH_SPEED * R; }
     walkStep(g, p, dir, speed, R, dt, jump, dashing);

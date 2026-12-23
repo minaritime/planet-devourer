@@ -1,4 +1,4 @@
-import { TAU } from '../util.js';
+import { TAU, lerp } from '../util.js';
 import { blobPath, hsl } from './pen.js';
 import { FOOT_Y, BONE } from './monsterFish.js';
 
@@ -33,13 +33,14 @@ export function lifted(p, bob, draw) {
 }
 
 /** 발밑 그림자: 무게가 땅을 누르는 느낌 */
-export function groundShadow(p, x, w) {
+export function groundShadow(p, x, w, air = 0) {
+  if (air >= 1) return;
   const { c } = p;
   c.save();
   c.translate(x, FOOT_Y + 0.02);
   c.scale(1, 0.16);
   const g = c.createRadialGradient(0, 0, 0.05, 0, 0, w);
-  g.addColorStop(0, 'rgba(0,0,0,.55)');
+  g.addColorStop(0, `rgba(0,0,0,${(0.55 * (1 - air)).toFixed(3)})`);
   g.addColorStop(1, 'rgba(0,0,0,0)');
   p.fill((x0) => x0.arc(0, 0, w, 0, TAU), g);
   c.restore();
@@ -47,7 +48,7 @@ export function groundShadow(p, x, w) {
 
 /** 걸을 때 발밑에서 이는 먼지 */
 export function dust(p, v, xs) {
-  if (v.speed < 0.15) return;
+  if (v.speed < 0.15 || (v.air ?? 0) > 0.5) return;
   xs.forEach((x, i) => {
     const u = (v.t * 1.4 + i * 0.37) % 1;
     p.dot(x - u * 0.45, FOOT_Y - u * 0.3, 0.06 + u * 0.14, `rgba(210,200,180,${(0.28 * (1 - u) * v.speed).toFixed(3)})`, 0);
@@ -96,7 +97,18 @@ function finFringe(p, v, a, b, k, hue, phase) {
 function stride(v, x, phase) {
   const g = gait(v);
   const s = sin(g.ph + phase);
-  return { bob: g.bob, lift: max(0, s) * 0.14 * g.k, fx: x + s * 0.22 * g.k };
+  return { bob: g.bob * (1 - (v.air ?? 0)), lift: max(0, s) * 0.14 * g.k, fx: x + s * 0.22 * g.k };
+}
+
+/**
+ * 공중(v.air 1)에서는 땅을 딛지 않고 다리를 몸 아래로 접는다. 앞발은 가슴 밑에, 뒷발은 뒤로 당긴다.
+ * back: 발을 어깨나 엉덩이에서 뒤로 당기는 정도, down: 아래로 내리는 정도(모두 k 기준)
+ */
+function airFoot(v, at, bob, k, phase, back, down, fx, fy) {
+  const a = v.air ?? 0;
+  if (a <= 0) return [fx, fy];
+  const sway = sin(v.t * 2 + phase) * 0.04 * k;
+  return [lerp(fx, at[0] - back * k + sway, a), lerp(fy, at[1] + bob + down * k, a)];
 }
 
 /**
@@ -104,9 +116,10 @@ function stride(v, x, phase) {
  * at: 어깨, k: 크기, fin: 지느러미 살 색(없으면 null). 앞발 x 를 돌려준다.
  */
 export function foreleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
-  const { bob, lift, fx } = stride(v, at[0] + 0.12 * k, phase);
+  const s = stride(v, at[0] + 0.12 * k, phase);
+  const { bob } = s;
   const sh = [at[0], at[1] + bob];
-  const fy = FOOT_Y - lift;
+  const [fx, fy] = airFoot(v, at, bob, k, phase, 0.05, 0.62, s.fx, FOOT_Y - s.lift);
   const wrist = [fx - 0.04 * k, fy - 0.22 * k];
   const elbow = [at[0] - 0.2 * k, sh[1] + (wrist[1] - sh[1]) * 0.5];
   if (fin) finFringe(p, v, elbow, wrist, k, fin, phase);
@@ -121,9 +134,10 @@ export function foreleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
  * 뒷다리: 큰 넓적다리, 앞으로 나온 무릎, 뒤로 꺾인 발목(뒤꿈치를 든 다리), 넓은 뒷발.
  */
 export function hindleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
-  const { bob, lift, fx } = stride(v, at[0] + 0.1 * k, phase);
+  const s = stride(v, at[0] + 0.1 * k, phase);
+  const { bob } = s;
   const hip = [at[0], at[1] + bob];
-  const fy = FOOT_Y - lift;
+  const [fx, fy] = airFoot(v, at, bob, k, phase, 0.62, 0.5, s.fx, FOOT_Y - s.lift);
   const knee = [at[0] + 0.24 * k, hip[1] + 0.42 * k];
   const hock = [fx - 0.3 * k, fy - 0.3 * k];
   const ankle = [fx - 0.08 * k, fy - 0.1 * k];

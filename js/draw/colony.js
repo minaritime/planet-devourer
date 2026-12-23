@@ -1,4 +1,4 @@
-import { TAU, hash } from '../util.js';
+import { TAU, hash, lerp } from '../util.js';
 import { blobPath, curvePath, ribbon, circle, oval, poly, hsl } from './pen.js';
 import { monsterEye, FOOT_Y } from './monsterFish.js';
 import { gait, stance, lifted, groundShadow, dust, horn } from './kaiju.js';
@@ -122,7 +122,15 @@ function crawlTentacle(v, root, side, reach, phase) {
   const pts = bezier([root, [root[0] + side * 0.45, root[1] + 0.3 - lift], [gx - side * 0.45, gy - lift * 1.5], [gx, gy]], 10);
   const curl = sin(v.t * 2 + phase) * 0.05;
   pts.push([gx + side * 0.28, gy + 0.03], [gx + side * 0.48, gy - 0.1 + curl], [gx + side * 0.5, gy - 0.32 + curl], [gx + side * 0.36, gy - 0.4 + curl]);
-  return pts;
+  const a = v.air ?? 0;
+  if (a <= 0) return pts;
+  // 공중에서는 땅을 짚지 않고 뒤로 비스듬히 늘어져 물결친다
+  const ex = root[0] - 0.6 - reach * 0.55;
+  const ey = root[1] + 0.75 + reach * 0.3;
+  const sway = (u) => sin(v.t * 2.4 + phase - u * 4) * 0.12 * u;
+  const air = bezier([root, [root[0] + side * 0.25, root[1] + 0.45], [ex + 0.35, ey - 0.15], [ex, ey]], 10).map(([x, y], i) => [x, y + sway(i / 10)]);
+  const tip = [[ex - 0.22, ey + 0.08], [ex - 0.42, ey + 0.02], [ex - 0.5, ey - 0.15], [ex - 0.42, ey - 0.28]].map(([x, y]) => [x, y + sway(1) + curl]);
+  return pts.map((q, i) => [lerp(q[0], (air[i] ?? tip[i - air.length])[0], a), lerp(q[1], (air[i] ?? tip[i - air.length])[1], a)]);
 }
 
 /** 세 점 조절 곡선(3차 베지에) 위의 점 n+1 개 */
@@ -173,7 +181,7 @@ function glowMarks(p, v) {
 function krakenKaiju(p, v) {
   const { bob } = gait(v);
   stance(p, v, 0.8);
-  groundShadow(p, 0, 3);
+  groundShadow(p, 0, 3, v.air);
   const legs = [[-0.5, -1, 1.25, 0], [-0.2, -1, 0.85, PI], [0.15, 1, 0.8, 0], [0.45, 1, 1.25, PI], [-0.35, -1, 1.7, PI * 0.5], [0.3, 1, 1.65, PI * 1.5], [-0.05, -1, 0.5, PI * 1.2], [0.05, 1, 0.45, PI * 0.2]];
   const drawLeg = ([x, side, reach, phase], far) => {
     const pts = crawlTentacle(v, [x, -0.45 + bob], side, reach, phase);

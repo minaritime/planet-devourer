@@ -109,7 +109,7 @@ function fishKaijuHead(p, v) {
 function fishKaiju(p, v) {
   const { bob } = gait(v);
   stance(p, v, 0.78);
-  groundShadow(p, -0.6, 2.9);
+  groundShadow(p, -0.6, 2.9, v.air);
   const fin = v.hue + 30;
   const tw = (u) => 0.46 * (1 - u * 0.8);
   const tail = [];

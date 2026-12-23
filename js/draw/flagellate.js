@@ -222,7 +222,7 @@ function innerFire(p, v, cracks) {
 function dragonKaiju(p, v) {
   const { bob } = gait(v);
   stance(p, v, 0.7);
-  groundShadow(p, -0.6, 3);
+  groundShadow(p, -0.6, 3, v.air);
   const tw = (u) => 0.44 * (1 - u * 0.88);
   const tail = [];
   for (let j = 0; j <= 12; j++) {

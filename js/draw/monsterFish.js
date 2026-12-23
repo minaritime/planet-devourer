@@ -1,4 +1,4 @@
-import { TAU } from '../util.js';
+import { TAU, lerp } from '../util.js';
 import { blobPath, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 
@@ -62,10 +62,12 @@ function dorsalFin(p, v, o, at) {
 function legs(p, v, n) {
   for (let i = 0; i < n; i++) {
     const x0 = 0.25 - (i / max(1, n - 1)) * 1.15;
-    const step = sin(v.t * 6 + i * 2.1);
-    const lift = max(0, step) * 0.06;
-    const knee = [x0 - 0.08 + step * 0.06, 0.72];
-    const foot = [x0 + step * 0.14, FOOT_Y - 0.04 - lift];
+    // 공중이나 물속(v.air 1)에서는 땅을 딛지 않고 배 쪽으로 접어 천천히 젓는다
+    const a = v.air ?? 0;
+    const step = sin(v.t * lerp(6, 2.5, a) + i * 2.1);
+    const lift = max(0, step) * 0.06 * (1 - a);
+    const knee = [x0 - 0.08 + step * 0.06 - a * 0.12, lerp(0.72, 0.62, a)];
+    const foot = [lerp(x0 + step * 0.14, x0 - 0.42 + step * 0.05, a), lerp(FOOT_Y - 0.04 - lift, 0.68, a)];
     p.body((c) => blobPath(c, [[x0 - 0.17, 0.42], [knee[0] - 0.13, knee[1]], [foot[0] - 0.1, foot[1]], [foot[0] + 0.15, foot[1]], [knee[0] + 0.12, knee[1] - 0.05], [x0 + 0.17, 0.42]]), { x: x0, y: 0.7, r: 0.45, h: v.hue + 10, w: 0.04 });
     for (const d of [-0.1, 0.02, 0.14]) p.fill(poly([foot[0] + d - 0.04, foot[1] - 0.02], [foot[0] + d + 0.1, foot[1] + 0.1], [foot[0] + d + 0.03, foot[1] - 0.04]), 'hsl(45 50% 90%)');
   }

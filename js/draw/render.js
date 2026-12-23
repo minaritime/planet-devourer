@@ -167,7 +167,7 @@ export const playerView = (g) => {
   const speed = clamp(Math.hypot(p.vx, p.vy) / (g.refR() * 9), 0, 1);
   return {
     t: g.time, ang: p.ang, speed, mouth: p.mouth, act: p.act > 0 ? 1 : 0, grow: clamp((g.tier + g.growth) / 4, 0, 1),
-    sub: g.region.sub, bits: p.bits, chain: p.chain.map((q) => [(q.x - p.x) / p.r, (q.y - p.y) / p.r]),
+    sub: g.region.sub, air: p.airK ?? 0, bits: p.bits, chain: p.chain.map((q) => [(q.x - p.x) / p.r, (q.y - p.y) / p.r]),
   };
 };
 
