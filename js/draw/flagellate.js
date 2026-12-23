@@ -2,9 +2,10 @@ import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
-import { gait, stance, groundShadow, dust, limb, alongSpine, backPlates, armorScales } from './kaiju.js';
+import { gait, stance, lifted, groundShadow, dust, foreleg, hindleg, horn, alongSpine, backPlates, armorScales } from './kaiju.js';
 
 const { sin, cos, PI } = Math;
+const HORN = 'hsl(28 25% 18%)';
 
 /** 몸 줄기에서 i번째 마디의 자리와 옆 방향 */
 function node(chain, i) {
@@ -119,6 +120,12 @@ function head(p, v, o) {
     const l = 0.75 + 0.18 * sin(v.t * 4 + i * 1.8);
     p.body(poly([-0.1 + cos(a - 0.22) * 0.3, sin(a - 0.22) * 0.42], [-0.15 + cos(a) * (0.42 + l), sin(a) * (0.42 + l * 0.8)], [-0.1 + cos(a + 0.22) * 0.3, sin(a + 0.22) * 0.42]), { x: -0.4, r: 0.8, h: v.hue + o.finHue, w: 0.035 });
   }
+  if (o.crown) {
+    // 뒤로 젖혀진 뿔 왕관: 큰 뿔 둘과 그 사이 작은 뿔들
+    for (const [bx, by, cx, cy, tx, ty, w] of [[-0.3, -0.05, -0.8, 0.05, -1.25, 0.3, 0.13], [0.2, -0.4, -0.45, -0.6, -1.45, -0.35, 0.2], [0.0, -0.35, -0.7, -0.35, -1.65, 0.0, 0.22], [0.42, -0.45, -0.1, -0.75, -0.95, -0.7, 0.13], [-0.15, -0.22, -0.8, -0.12, -1.5, 0.2, 0.16]]) {
+      horn(p, [bx, by], [cx, cy], [tx, ty], w);
+    }
+  }
   for (let i = 0; i < o.horns; i++) {
     const k = 1 - i * 0.24;
     p.body((x) => { x.moveTo(0.02 - i * 0.22, -0.36); x.quadraticCurveTo(-0.25 - i * 0.2, -0.95 * k, -0.85 * k - i * 0.1, -1.05 * k); x.quadraticCurveTo(-0.42 - i * 0.2, -0.72 * k, -0.22 - i * 0.22, -0.3); x.closePath(); }, { x: -0.3, y: -0.7, r: 0.6, h: 46, w: 0.04 });
@@ -159,78 +166,97 @@ function head(p, v, o) {
   c.restore();
 }
 
-/** 접힌 박쥐 날개: 팔뼈가 위로 솟고 손가락뼈 사이에 막이 있다. far 면 건너편 날개 */
-function foldedWing(p, v, root, far) {
-  const lift = sin(v.t * 1.6) * 0.08 + (far ? -0.3 : 0);
-  const wrist = [root[0] + 0.1, root[1] - 1.6 + lift];
-  const tips = [[-1.3, -2.15], [-1.85, -1.2], [-1.9, -0.35]].map(([x, y]) => [root[0] + x, root[1] + y + lift * 0.6]);
-  const h = v.hue + 150;
-  const at = (x, y) => [root[0] + x, root[1] + y + lift * 0.5];
-  const path = (c) => {
-    c.moveTo(root[0] + 0.2, root[1]); c.lineTo(...wrist);
-    c.quadraticCurveTo(...at(-0.5, -2.15), ...tips[0]);
-    c.quadraticCurveTo(...at(-1.15, -1.35), ...tips[1]);
-    c.quadraticCurveTo(...at(-1.4, -0.85), ...tips[2]);
-    c.quadraticCurveTo(...at(-1.1, -0.15), root[0] - 0.5, root[1] + 0.25);
-    c.closePath();
+/** 2차 곡선 위 u 자리 */
+const quadAt = (a, c, b, u) => [0, 1].map((k) => (1 - u) * (1 - u) * a[k] + 2 * (1 - u) * u * c[k] + u * u * b[k]);
+
+/**
+ * 치켜든 거대한 박쥐 날개. 팔뼈가 위로 솟아 손목에서 손가락뼈가 펼쳐지고,
+ * 뼈 사이 막은 깊게 파였으며 가장자리가 찢겨 있다. far 면 건너편 날개.
+ */
+function dragonWing(p, v, root, k, far) {
+  const { c } = p;
+  c.save();
+  c.translate(...root);
+  c.rotate(sin(v.t * 1.3) * 0.05 + (far ? -0.18 : 0));
+  c.scale(k, k);
+  const elbow = [-0.5, -0.95];
+  const wrist = [-0.05, -1.8];
+  const tips = [[-1.0, -2.1], [-1.95, -1.65], [-2.4, -0.8], [-1.8, -0.05]];
+  const edge = [];
+  const back = [-0.6, 0.2];
+  tips.forEach((t, i) => {
+    const nxt = tips[i + 1] ?? back;
+    const mid = [(t[0] + nxt[0]) / 2, (t[1] + nxt[1]) / 2];
+    const ctrl = [mid[0] + (wrist[0] - mid[0]) * 0.38, mid[1] + (wrist[1] - mid[1]) * 0.38];
+    for (let j = 0; j < 8; j++) {
+      const q = quadAt(t, ctrl, nxt, j / 8);
+      const tear = j % 2 ? 0.06 : 0;
+      edge.push([q[0] + (wrist[0] - q[0]) * tear, q[1] + (wrist[1] - q[1]) * tear]);
+    }
+  });
+  const path = (x) => {
+    x.moveTo(0.2, 0.05); x.lineTo(...elbow); x.lineTo(...wrist);
+    edge.forEach((q) => x.lineTo(...q));
+    x.lineTo(...back); x.closePath();
   };
-  p.body(path, { x: root[0] - 0.8, y: root[1] - 0.6, r: 1.3, h, w: 0.045 });
-  if (far) p.fill(path, 'rgba(0,0,0,.3)');
-  p.line((c) => { c.moveTo(root[0] + 0.15, root[1]); c.lineTo(...wrist); }, { w: 0.09, color: hsl(v.hue, 60, far ? 45 : 70) });
-  for (const t of tips) p.line((c) => { c.moveTo(...wrist); c.lineTo(...t); }, { w: 0.04, color: hsl(v.hue, 60, far ? 45 : 75), glow: 0 });
-  p.fill(poly([wrist[0] - 0.05, wrist[1]], [wrist[0] + 0.12, wrist[1] - 0.22], [wrist[0] + 0.08, wrist[1] + 0.04]), BONE);
+  const h = v.hue - 35;
+  p.body(path, { x: -1.0, y: -1.2, r: 1.6, h, w: 0.04 });
+  if (far) p.fill(path, 'rgba(0,0,0,.35)');
+  const bone = hsl(v.hue, 55, far ? 40 : 66);
+  p.line((x) => { x.moveTo(0.1, 0); x.lineTo(...elbow); x.lineTo(...wrist); }, { w: 0.12, color: bone });
+  for (const t of tips) p.line((x) => { x.moveTo(...wrist); x.lineTo(...t); }, { w: 0.045, color: bone, glow: 0 });
+  p.fill(poly([wrist[0] - 0.06, wrist[1]], [wrist[0] + 0.18, wrist[1] - 0.28], [wrist[0] + 0.08, wrist[1] + 0.05]), BONE);
+  c.restore();
+}
+
+/** 가슴과 목 아래 비늘 틈으로 비치는 불빛. 입을 벌릴수록 밝아진다 */
+function innerFire(p, v, cracks) {
+  const a = 0.25 + 0.15 * sin(v.t * 3) + v.mouth * 0.45 + v.act * 0.2;
+  for (const [x0, y0, x1, y1] of cracks) p.line((c) => { c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + 0.06, (y0 + y1) / 2, x1, y1); }, { color: hsl(22, 100, 62, a), w: 0.05, glow: 0.2 });
 }
 
 /**
- * 4단계: 네 발로 땅을 딛은 거대 용 괴수. 높이 든 목, 뿔 왕관, 접힌 큰 날개,
- * 불빛처럼 빛나는 등판, 땅에 끌리는 굵은 꼬리.
+ * 4단계: 밀라보레아스를 참고한 용 괴수. 뒤로 젖혀진 뿔 왕관, 높이 솟은 긴 목,
+ * 치켜든 찢긴 날개, 굵은 네 다리와 큰 발톱, 비늘 틈으로 비치는 가슴속 불, 긴 꼬리.
  */
 function dragonKaiju(p, v) {
   const { bob } = gait(v);
-  stance(p, v, 0.76);
-  groundShadow(p, -0.6, 2.9);
-  const tw = (u) => 0.42 * (1 - u * 0.85);
+  stance(p, v, 0.7);
+  groundShadow(p, -0.6, 3);
+  const tw = (u) => 0.44 * (1 - u * 0.88);
   const tail = [];
   for (let j = 0; j <= 12; j++) {
     const u = j / 12;
-    tail.push([-0.85 - u * 2.6, Math.min(FOOT_Y - 0.08, -0.35 + u * 1.05 - u * u * u * 0.4 + sin(v.t * 1.8 - u * 3) * 0.1 * u)]);
+    tail.push([-1.0 - u * 2.7, Math.min(FOOT_Y - 0.08, -0.45 + u * 1.15 - u * u * u * 0.45 + sin(v.t * 1.8 - u * 3) * 0.1 * u)]);
   }
-  const neck = [[0.45, -0.45], [0.82, -1.0], [1.12, -1.5]];
-  const nw = (u) => 0.38 - u * 0.1;
-  const spine = [
-    ...neck.slice(1).map(([x, y], i) => [x - 0.28, y + 0.02 - i * 0.04]),
-    [0.15, -0.88], [-0.3, -0.96], [-0.75, -0.82],
-    ...[2, 4, 6, 8, 10].map((j) => [tail[j][0], tail[j][1] - tw(j / 12) * 0.8]),
-  ];
-  const torso = [[0.85, -0.35], [0.5, -0.85], [-0.2, -0.98], [-0.85, -0.8], [-1.15, -0.35], [-0.95, 0.22], [-0.3, 0.4], [0.45, 0.35], [0.85, 0.05]];
-  const lifted = (draw) => { p.c.save(); p.c.translate(0, bob); draw(); p.c.restore(); };
-  lifted(() => {
-    foldedWing(p, v, [0.4, -0.8], true);
+  const neck = [[0.55, -0.62], [0.95, -1.15], [1.05, -1.65], [1.32, -1.98]];
+  const nw = (u) => 0.46 - u * 0.2;
+  const torso = [[1.0, -0.5], [0.65, -1.05], [-0.1, -1.12], [-0.85, -0.88], [-1.22, -0.38], [-0.95, 0.12], [-0.25, 0.22], [0.5, 0.2], [0.98, -0.1]];
+  const spine = [[1.12, -1.82], [0.86, -1.5], [0.72, -1.15], [0.3, -1.08], [-0.15, -1.1], [-0.6, -1.0], [-1.0, -0.72], ...[2, 4, 6, 8, 10].map((j) => [tail[j][0], tail[j][1] - tw(j / 12) * 0.8])];
+  lifted(p, bob, () => {
+    dragonWing(p, v, [0.35, -0.85], 1.2, true);
     const end = tail[12];
-    for (const s of [-1, 0, 1]) p.body((c) => c.ellipse(end[0] - 0.25, end[1] + s * 0.16, 0.45, 0.12, s * 0.5 + 0.2, 0, TAU), { x: end[0], y: end[1], r: 0.4, h: v.hue + 150, w: 0.035 });
-    backPlates(p, v, alongSpine(spine, (u) => 0.28 + 0.36 * sin(PI * (0.2 + u * 0.8))), v.hue - 25);
+    for (const a of [-0.5, 0.4]) p.fill(poly([end[0] + 0.1, end[1] - 0.05], [end[0] - 0.45, end[1] + a * 0.5], [end[0] + 0.1, end[1] + 0.05]), HORN);
+    backPlates(p, v, alongSpine(spine, (u) => 0.14 + 0.12 * sin(PI * (0.1 + u * 0.9))), v.hue - 25);
     p.body((c) => blobPath(c, ribbon(tail, tw)), { x: -2, y: 0.2, r: 1.4, w: 0.05 });
   });
-  const feet = [];
-  feet.push(limb(p, v, { hip: [0.6, 0.12], thick: 0.23, phase: PI, far: true, knee: -0.5 }));
-  feet.push(limb(p, v, { hip: [-0.65, 0.02], thick: 0.29, phase: 0, far: true }));
-  lifted(() => {
-    p.body((c) => blobPath(c, ribbon(neck, nw)), { x: 0.8, y: -0.9, r: 0.8, w: 0.05 });
-    p.body((c) => blobPath(c, torso), { x: -0.2, y: -0.3, r: 1.3, w: 0.06 });
-    for (let i = 0; i < 6; i++) {
-      const x = 0.55 - i * 0.24;
-      p.line((c) => { c.moveTo(x + 0.04, 0.0); c.quadraticCurveTo(x - 0.06, 0.2, x, 0.36); }, { color: hsl(v.hue + 20, 60, 85, 0.3), w: 0.025, glow: 0 });
-    }
-    for (let i = 0; i < 4; i++) p.line((c) => c.arc(0.8 + i * 0.12, -0.62 - i * 0.2, 0.2, -0.4, 1.2), { color: hsl(v.hue + 20, 60, 85, 0.3), w: 0.025, glow: 0 });
-    armorScales(p, v, [[0.1, -0.65], [-0.3, -0.72], [-0.7, -0.6], [-0.1, -0.35], [-0.5, -0.38], [-0.85, -0.2]], 0.16);
-    foldedWing(p, v, [0.05, -0.7], false);
+  const feet = [
+    foreleg(p, v, { at: [0.72, -0.18], k: 1.12, phase: PI, far: true }),
+    hindleg(p, v, { at: [-0.58, -0.25], k: 1.12, phase: 0, far: true }),
+  ];
+  lifted(p, bob, () => {
+    p.body((c) => blobPath(c, ribbon(neck, nw)), { x: 0.9, y: -1.2, r: 0.9, w: 0.05 });
+    p.body((c) => blobPath(c, torso), { x: -0.2, y: -0.4, r: 1.3, w: 0.06 });
+    armorScales(p, v, [[0.2, -0.75], [-0.25, -0.8], [-0.7, -0.65], [-0.05, -0.45], [-0.5, -0.42], [-0.9, -0.25]], 0.16);
+    innerFire(p, v, [[1.0, -1.6, 1.22, -1.75], [0.95, -1.25, 1.18, -1.38], [0.92, -0.85, 1.12, -0.92], [0.75, -0.45, 0.98, -0.5], [0.5, -0.15, 0.78, -0.12]]);
+    dragonWing(p, v, [0.1, -0.8], 1.3, false);
   });
-  feet.push(limb(p, v, { hip: [-0.8, 0.06], thick: 0.3, phase: PI }));
-  feet.push(limb(p, v, { hip: [0.48, 0.16], thick: 0.24, phase: 0, knee: -0.5 }));
-  lifted(() => {
+  feet.push(hindleg(p, v, { at: [-0.72, -0.2], k: 1.18, phase: PI }));
+  feet.push(foreleg(p, v, { at: [0.58, -0.12], k: 1.15, phase: 0 }));
+  lifted(p, bob, () => {
     p.c.save();
-    p.c.translate(1.22, -1.62);
-    head(p, { ...v, ang: 0.22, face: 1 }, { head: 1.05, horns: 3, mane: true, whisker: true, finHue: 150, fierce: true });
+    p.c.translate(1.4, -2.0);
+    head(p, { ...v, ang: 0.35, face: 1 }, { head: 1.1, horns: 0, crown: true, fierce: true, finHue: -35 });
     p.c.restore();
   });
   dust(p, v, feet);

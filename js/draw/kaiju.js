@@ -1,12 +1,14 @@
 import { TAU } from '../util.js';
-import { hsl } from './pen.js';
+import { blobPath, hsl } from './pen.js';
 import { FOOT_Y, BONE } from './monsterFish.js';
 
 /**
- * 4단계 괴수들이 함께 쓰는 부위: 걸음, 발밑 그림자, 먼지, 굵은 다리, 빛나는 등판.
+ * 4단계 괴수들이 함께 쓰는 부위: 걸음, 발밑 그림자, 먼지, 근육 붙은 다리, 뿔, 빛나는 등판과 돛 지느러미.
  * 모두 몸 반지름 1, 앞이 +x 인 좌표에서 그리고, 발바닥은 FOOT_Y 에 닿는다.
  */
 const { sin, max, abs, hypot } = Math;
+const HORN_DARK = 'hsl(28 25% 15%)';
+const HORN_TIP = 'hsl(40 40% 86%)';
 
 /** 걸음 주기. 서 있으면 숨쉬듯 조금만, 빠를수록 크게 디딘다 */
 export function gait(v) {
@@ -15,14 +17,19 @@ export function gait(v) {
   return { k, ph, bob: -abs(sin(ph)) * 0.05 * k };
 }
 
-/**
- * 괴수 자세: 보는 쪽으로 뒤집고 k배로 줄인다. 발바닥 높이는 그대로 둔다.
- * 끝나면 반드시 p.c.restore() 한다.
- */
+/** 괴수 자세: 보는 쪽으로 뒤집고 k배로 줄인다. 발바닥 높이는 그대로 둔다. 끝나면 p.c.restore() */
 export function stance(p, v, k) {
   p.c.save();
   p.c.translate(0, FOOT_Y * (1 - k));
   p.c.scale(k * v.face, k);
+}
+
+/** 몸통만 걸음에 맞춰 들썩이며 그린다 */
+export function lifted(p, bob, draw) {
+  p.c.save();
+  p.c.translate(0, bob);
+  draw();
+  p.c.restore();
 }
 
 /** 발밑 그림자: 무게가 땅을 누르는 느낌 */
@@ -47,96 +54,172 @@ export function dust(p, v, xs) {
   });
 }
 
-/**
- * 굵은 다리 하나. 넓적다리에서 무릎을 거쳐 땅을 짚는 넓은 발과 발톱.
- * far: 몸 건너편 다리(어둡게), fin: 팔꿈치 뒤 지느러미 색(물고기 괴수).
- */
-export function limb(p, v, { hip, thick, phase, far = false, knee = 1, fin = null }) {
+/** a 에서 b 로 굵기가 wa 에서 wb 로 바뀌는 둥근 마디 윤곽 */
+function capsule(a, b, wa, wb) {
+  const L = hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const tx = (b[0] - a[0]) / L;
+  const ty = (b[1] - a[1]) / L;
+  return [
+    [a[0] - ty * wa, a[1] + tx * wa], [a[0] - tx * wa * 0.9, a[1] - ty * wa * 0.9], [a[0] + ty * wa, a[1] - tx * wa],
+    [b[0] + ty * wb, b[1] - tx * wb], [b[0] + tx * wb * 0.9, b[1] + ty * wb * 0.9], [b[0] - ty * wb, b[1] + tx * wb],
+  ];
+}
+
+/** 다리 마디 하나. far 면 몸 건너편이라 어둡게 */
+function part(p, v, pts, far, r) {
+  const x = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+  const y = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+  const path = (c) => blobPath(c, pts);
+  p.body(path, { x: x - r * 0.3, y: y - r * 0.3, r, h: v.hue + (far ? -12 : 6), w: 0.04 });
+  if (far) p.fill(path, 'rgba(0,0,0,.32)');
+}
+
+/** 땅을 짚는 넓은 발과 갈고리 발톱 */
+function foot(p, v, [ax, ay], fx, fy, k, far) {
+  part(p, v, [[ax - 0.13 * k, ay - 0.05 * k], [ax + 0.12 * k, ay - 0.07 * k], [fx + 0.34 * k, fy - 0.07 * k], [fx + 0.36 * k, fy], [fx - 0.22 * k, fy], [fx - 0.22 * k, fy - 0.08 * k]], far, 0.3 * k);
+  for (const d of [0.08, 0.24, 0.4]) {
+    const x = fx + d * k;
+    const s = k * (d === 0.4 ? 1.15 : 1);
+    p.fill((c) => { c.moveTo(x - 0.06 * s, fy - 0.09 * s); c.quadraticCurveTo(x + 0.14 * s, fy - 0.11 * s, x + 0.18 * s, fy + 0.01); c.lineTo(x - 0.02 * s, fy); c.closePath(); }, far ? 'hsl(40 20% 60%)' : BONE);
+  }
+}
+
+/** 지느러미 다리: 마디 뒤쪽에 지느러미 살이 붙는다(물고기 괴수) */
+function finFringe(p, v, a, b, k, hue, phase) {
+  const fl = sin(v.t * 3 + phase) * 0.04;
+  const pts = [a, b, [b[0] - 0.3 * k, b[1] + 0.05 + fl], [(a[0] + b[0]) / 2 - 0.38 * k, (a[1] + b[1]) / 2 + fl], [a[0] - 0.22 * k, a[1] + 0.05]];
+  p.body((c) => { pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); }, { x: a[0] - 0.2, y: (a[1] + b[1]) / 2, r: 0.5 * k, h: hue, w: 0.03 });
+  for (const q of pts.slice(2, 5)) p.line((c) => { c.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); c.lineTo(...q); }, { color: hsl(hue, 100, 85, 0.4), w: 0.02, glow: 0 });
+}
+
+/** 걸음에 맞춘 발 위치와 들림 */
+function stride(v, x, phase) {
   const g = gait(v);
   const s = sin(g.ph + phase);
-  const lift = max(0, s) * 0.14 * g.k;
-  const hx = hip[0];
-  const hy = hip[1] + g.bob;
-  const fx = hx + s * 0.22 * g.k;
+  return { bob: g.bob, lift: max(0, s) * 0.14 * g.k, fx: x + s * 0.22 * g.k };
+}
+
+/**
+ * 앞다리: 두툼한 위팔(어깨 근육), 뒤로 꺾인 팔꿈치, 굵은 아래팔, 넓은 앞발.
+ * at: 어깨, k: 크기, fin: 지느러미 살 색(없으면 null). 앞발 x 를 돌려준다.
+ */
+export function foreleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
+  const { bob, lift, fx } = stride(v, at[0] + 0.12 * k, phase);
+  const sh = [at[0], at[1] + bob];
   const fy = FOOT_Y - lift;
-  const kx = (hx + fx) / 2 + 0.16 * knee;
-  const ky = (hy + fy) / 2;
-  const t = thick;
-  const path = (c) => {
-    c.moveTo(hx - t, hy);
-    c.quadraticCurveTo(kx - t * 0.95, ky, fx - t * 0.75, fy - 0.12);
-    c.lineTo(fx - t * 0.85, fy);
-    c.lineTo(fx + t * 1.25, fy);
-    c.quadraticCurveTo(fx + t * 0.9, fy - 0.2, kx + t * 0.75, ky);
-    c.quadraticCurveTo(hx + t * 1.1, hy + 0.1, hx + t, hy);
-    c.closePath();
-  };
-  if (fin) {
-    const fl = sin(v.t * 3 + phase) * 0.05;
-    p.body((c) => { c.moveTo(kx - t * 0.6, ky - 0.15); c.lineTo(kx - t - 0.42, ky + 0.05 + fl); c.lineTo(kx - t - 0.2, ky + 0.2 + fl); c.lineTo(kx - t * 0.6, ky + 0.25); c.closePath(); }, { x: kx - t, y: ky, r: 0.4, h: fin, w: 0.03 });
-  }
-  p.body(path, { x: hx, y: (hy + fy) / 2, r: 0.7, h: v.hue + (far ? -12 : 6), w: 0.045 });
-  if (far) p.fill(path, 'rgba(0,0,0,.32)');
-  // 무릎과 발목의 갑옷 마디
-  for (const [x, y, r] of [[kx, ky, t * 0.8], [(kx + fx) / 2 + 0.03, (ky + fy) / 2 + 0.05, t * 0.7]]) {
-    p.line((c) => c.arc(x, y, r, 3.6, 5.8), { color: hsl(v.hue, 70, 20, 0.7), w: 0.03, glow: 0 });
-  }
-  for (const d of [0, 0.55, 1.05]) {
-    const x = fx + t * (0.15 + d);
-    p.fill((c) => { c.moveTo(x - 0.06, fy - 0.07); c.quadraticCurveTo(x + 0.14, fy - 0.08, x + 0.16, fy + 0.01); c.lineTo(x - 0.02, fy); c.closePath(); }, far ? 'hsl(40 20% 60%)' : BONE);
-  }
+  const wrist = [fx - 0.04 * k, fy - 0.22 * k];
+  const elbow = [at[0] - 0.2 * k, sh[1] + (wrist[1] - sh[1]) * 0.5];
+  if (fin) finFringe(p, v, elbow, wrist, k, fin, phase);
+  foot(p, v, wrist, fx, fy, k, far);
+  part(p, v, capsule(elbow, wrist, 0.17 * k, 0.13 * k), far, 0.35 * k);
+  part(p, v, capsule(sh, elbow, 0.3 * k, 0.19 * k), far, 0.45 * k);
+  p.line((c) => c.arc(sh[0] - 0.02, sh[1] + 0.16 * k, 0.17 * k, 1.9, 3.6), { color: hsl(v.hue, 70, 20, 0.6), w: 0.03, glow: 0 });
   return fx;
 }
 
 /**
- * 등줄기 점들(머리에서 꼬리 쪽 순서)에서 위로 솟는 판 자리와 방향을 만든다.
- * size(u): 줄기를 따라 판의 크기
+ * 뒷다리: 큰 넓적다리, 앞으로 나온 무릎, 뒤로 꺾인 발목(뒤꿈치를 든 다리), 넓은 뒷발.
+ */
+export function hindleg(p, v, { at, k = 1, phase, far = false, fin = null }) {
+  const { bob, lift, fx } = stride(v, at[0] + 0.1 * k, phase);
+  const hip = [at[0], at[1] + bob];
+  const fy = FOOT_Y - lift;
+  const knee = [at[0] + 0.24 * k, hip[1] + 0.42 * k];
+  const hock = [fx - 0.3 * k, fy - 0.3 * k];
+  const ankle = [fx - 0.08 * k, fy - 0.1 * k];
+  if (fin) finFringe(p, v, knee, hock, k, fin, phase);
+  foot(p, v, ankle, fx, fy, k, far);
+  part(p, v, capsule(hock, ankle, 0.13 * k, 0.11 * k), far, 0.25 * k);
+  part(p, v, capsule(knee, hock, 0.2 * k, 0.13 * k), far, 0.3 * k);
+  part(p, v, capsule(hip, knee, 0.42 * k, 0.22 * k), far, 0.55 * k);
+  p.line((c) => c.arc(hip[0] + 0.05, hip[1] + 0.12 * k, 0.26 * k, 0.6, 2.2), { color: hsl(v.hue, 70, 20, 0.55), w: 0.03, glow: 0 });
+  return fx;
+}
+
+/** 뒤로 휜 뿔. 뿌리는 어둡고 끝은 뼈처럼 밝다 */
+export function horn(p, base, ctrl, tip, w) {
+  const L = hypot(tip[0] - base[0], tip[1] - base[1]) || 1;
+  const nx = -(tip[1] - base[1]) / L;
+  const ny = (tip[0] - base[0]) / L;
+  const path = (c) => {
+    c.moveTo(base[0] + nx * w, base[1] + ny * w);
+    c.quadraticCurveTo(ctrl[0] + nx * w * 0.5, ctrl[1] + ny * w * 0.5, ...tip);
+    c.quadraticCurveTo(ctrl[0] - nx * w * 0.5, ctrl[1] - ny * w * 0.5, base[0] - nx * w, base[1] - ny * w);
+    c.closePath();
+  };
+  const g = p.c.createLinearGradient(...base, ...tip);
+  g.addColorStop(0, HORN_DARK);
+  g.addColorStop(0.6, 'hsl(32 25% 40%)');
+  g.addColorStop(1, HORN_TIP);
+  p.fill(path, g);
+  p.line(path, { color: 'hsl(40 45% 78% / .8)', w: 0.022, glow: 0 });
+}
+
+/**
+ * 등줄기 점들(머리에서 꼬리 쪽 순서)에서 위로 솟는 자리와 방향을 만든다.
+ * size(u): 줄기를 따라 크기
  */
 export function alongSpine(pts, size) {
   return pts.map(([x, y], i) => {
     const a = pts[Math.max(0, i - 1)];
     const b = pts[Math.min(pts.length - 1, i + 1)];
     const len = hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const tx = (b[0] - a[0]) / len;
-    const ty = (b[1] - a[1]) / len;
-    return { x, y, nx: -ty, ny: tx, s: size(i / max(1, pts.length - 1)) };
+    return { x, y, nx: (b[1] - a[1]) / len, ny: -(b[0] - a[0]) / len, s: size(i / max(1, pts.length - 1)) };
+  }).map((q) => (q.ny > 0 ? { ...q, nx: -q.nx, ny: -q.ny } : q));
+}
+
+/** 빛나는 판 하나의 색: 뿌리는 어둡고 끝으로 갈수록 밝다. 숨쉬듯 밝아졌다 어두워진다 */
+function glowFill(p, from, to, hue, pulse) {
+  const g = p.c.createLinearGradient(...from, ...to);
+  g.addColorStop(0, hsl(hue, 60, 22));
+  g.addColorStop(0.55, hsl(hue, 90, 45 + pulse * 12));
+  g.addColorStop(1, hsl(hue, 100, 78 + pulse * 10));
+  return g;
+}
+
+/** 빛나는 등판(가장자리가 들쭉날쭉한 잎 모양). 몸보다 먼저 그려 뿌리를 묻는다 */
+export function backPlates(p, v, plates, glowHue) {
+  plates.forEach(({ x, y, nx, ny, s }, i) => {
+    const at = (a, b) => [x - ny * a * s + nx * b * s, y + nx * a * s + ny * b * s];
+    const shape = [[-0.34, -0.1], [-0.4, 0.42], [-0.2, 0.36], [-0.1, 1], [0.12, 0.5], [0.32, 0.58], [0.34, -0.1]].map(([a, b]) => at(a, b));
+    const path = (c) => { shape.forEach((q, j) => (j ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); };
+    const pulse = 0.55 + 0.45 * sin(v.t * 2 - i * 0.5);
+    p.fill(path, glowFill(p, [x, y], at(-0.1, 1), glowHue, pulse));
+    p.line(path, { color: hsl(glowHue, 100, 80, 0.55 + pulse * 0.4), w: 0.03, glow: 0.12 * pulse });
   });
 }
 
 /**
- * 빛나는 등판. 몸보다 먼저 그려 뿌리가 몸속에 묻히게 한다.
- * 판은 가장자리가 들쭉날쭉한 잎 모양이고, 숨쉬듯 천천히 밝아졌다 어두워진다.
+ * 등을 따라 이어진 돛 지느러미. 가시(빛나는 줄) 사이에 막이 있고 윗가장자리가 찢겨 있다.
  */
-export function backPlates(p, v, plates, glowHue) {
-  plates.forEach(({ x, y, nx, ny, s }, i) => {
-    const wx = -ny;
-    const wy = nx;
-    const at = (a, b) => [x + wx * a * s + nx * b * s, y + wy * a * s + ny * b * s];
-    const shape = [[-0.34, -0.1], [-0.4, 0.42], [-0.2, 0.36], [-0.1, 1], [0.12, 0.5], [0.32, 0.58], [0.34, -0.1]].map(([a, b]) => at(a, b));
-    const path = (c) => { shape.forEach((q, j) => (j ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); };
-    const pulse = 0.55 + 0.45 * sin(v.t * 2 - i * 0.5);
-    const tip = at(-0.1, 1);
-    const g = p.c.createLinearGradient(x, y, tip[0], tip[1]);
-    g.addColorStop(0, hsl(glowHue, 60, 22));
-    g.addColorStop(0.55, hsl(glowHue, 90, 45 + pulse * 12));
-    g.addColorStop(1, hsl(glowHue, 100, 78 + pulse * 10));
-    p.fill(path, g);
-    p.line(path, { color: hsl(glowHue, 100, 80, 0.55 + pulse * 0.4), w: 0.03, glow: 0.12 * pulse });
-    p.line((c) => { c.moveTo(...at(0, 0.05)); c.lineTo(...at(-0.08, 0.8)); }, { color: hsl(glowHue, 100, 90, 0.5 * pulse), w: 0.025, glow: 0 });
+export function sailFin(p, v, spine, height, glowHue) {
+  const pl = alongSpine(spine, height);
+  const tips = pl.map(({ x, y, nx, ny, s }, i) => {
+    const h = s * (1 + 0.1 * sin(i * 2.7 + v.t * 2));
+    return [x + nx * h - ny * 0.08, y + ny * h + nx * 0.08];
   });
+  const notch = tips.slice(1).map((t, i) => {
+    const a = tips[i];
+    const b = pl[i];
+    return [(a[0] + t[0]) / 2 * 0.7 + b.x * 0.3, (a[1] + t[1]) / 2 * 0.7 + b.y * 0.3];
+  });
+  const path = (c) => {
+    pl.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+    for (let i = tips.length - 1; i >= 0; i--) {
+      c.lineTo(...tips[i]);
+      if (i > 0) c.lineTo(...notch[i - 1]);
+    }
+    c.closePath();
+  };
+  const top = Math.min(...tips.map((t) => t[1]));
+  const base = Math.max(...pl.map((q) => q.y));
+  const pulse = 0.55 + 0.45 * sin(v.t * 2);
+  p.fill(path, glowFill(p, [0, base], [0, top], glowHue, pulse));
+  pl.forEach((q, i) => p.line((c) => { c.moveTo(q.x, q.y); c.lineTo(...tips[i]); }, { color: hsl(glowHue, 100, 85, 0.7), w: 0.03, glow: 0 }));
+  p.line(path, { color: hsl(glowHue, 100, 80, 0.5 + pulse * 0.4), w: 0.03, glow: 0.12 * pulse });
 }
 
 /** 몸을 덮은 큰 비늘(갑옷) 무늬 */
 export function armorScales(p, v, cells, r) {
   for (const [x, y] of cells) p.line((c) => c.arc(x, y, r, 0.35, Math.PI - 0.35), { color: hsl(v.hue, 80, 82, 0.28), w: 0.028, glow: 0 });
-}
-
-/** 수평으로 이어진 배 갑판(악어 배처럼) */
-export function bellyBands(p, v, from, to, n, lift = 0) {
-  for (let i = 0; i <= n; i++) {
-    const u = i / n;
-    const x = from[0] + (to[0] - from[0]) * u;
-    const y = from[1] + (to[1] - from[1]) * u;
-    p.line((c) => { c.moveTo(x, y - 0.18 - lift); c.quadraticCurveTo(x + 0.06, y, x, y + 0.14); }, { color: hsl(v.hue + 20, 60, 85, 0.3), w: 0.025, glow: 0 });
-  }
 }
