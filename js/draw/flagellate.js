@@ -1,4 +1,4 @@
-import { TAU } from '../util.js';
+import { TAU, lerp } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
@@ -6,6 +6,8 @@ import { gait, stance, lifted, groundShadow, dust, foreleg, hindleg, horn, along
 
 const { sin, cos, PI } = Math;
 const HORN = 'hsl(28 25% 18%)';
+/** 날 때 날갯짓 빠르기(라디안/초) */
+const WING_BEAT = 4.2;
 
 /** 몸 줄기에서 i번째 마디의 자리와 옆 방향 */
 function node(chain, i) {
@@ -54,12 +56,18 @@ function serpent(p, v, o) {
   if (o.legs) {
     for (let k = 0; k < o.legs; k++) {
       const q = node(chain, Math.floor(n * (0.26 + k * (0.42 / o.legs))));
-      const s = v.face * (k % 2 ? 1 : 1);
-      const swing = sin(v.t * 5 + k * 1.7) * 0.18;
-      const kx = q.x + q.nx * s * -0.55 * o.w * 1.6 + q.tx * (0.2 + swing);
-      const ky = q.y + q.ny * s * -0.55 * o.w * 1.6 + q.ty * (0.2 + swing);
+      // 나는 동양 용처럼 다리를 배에 붙여 꼬리 쪽으로 흘리고, 발톱은 뒤로 오므린다(헤엄칠 때도 같음)
+      const s = v.face;
+      const drift = sin(v.t * 1.6 + k * 1.7) * 0.05;
+      const out = -0.55 * o.w * 1.6;
+      const kx = q.x + q.nx * s * out - q.tx * (0.3 + drift);
+      const ky = q.y + q.ny * s * out - q.ty * (0.3 + drift);
+      const back = Math.atan2(-q.ty, -q.tx);
       p.line((c) => { c.moveTo(q.x, q.y); c.lineTo(kx, ky); }, { w: 0.18, color: hsl(v.hue, 70, 40) });
-      for (const a of [-0.5, 0, 0.5]) p.line((c) => { c.moveTo(kx, ky); c.lineTo(kx + cos(v.ang + a) * 0.24, ky + sin(v.ang + a) * 0.24); }, { w: 0.06, color: '#fff4d6' });
+      for (const a of [-0.45, 0, 0.45]) {
+        const d = back + a * 0.6 + s * 0.35;
+        p.line((c) => { c.moveTo(kx, ky); c.quadraticCurveTo(kx + cos(d) * 0.16, ky + sin(d) * 0.16, kx + cos(d + s * 0.7) * 0.2, ky + sin(d + s * 0.7) * 0.2); }, { w: 0.06, color: '#fff4d6' });
+      }
     }
   }
   for (let i = 2; i < n - 1; i += o.finStep) {
@@ -177,7 +185,8 @@ function dragonWing(p, v, root, k, far) {
   const { c } = p;
   c.save();
   c.translate(...root);
-  c.rotate(sin(v.t * 1.3) * 0.05 + (far ? -0.18 : 0));
+  const air = v.air ?? 0;
+  c.rotate(sin(v.t * 1.3) * 0.05 * (1 - air) + sin(v.t * WING_BEAT + (far ? 0.25 : 0)) * 0.42 * air + (far ? -0.18 : 0));
   c.scale(k, k);
   const elbow = [-0.5, -0.95];
   const wrist = [-0.05, -1.8];
@@ -221,13 +230,16 @@ function innerFire(p, v, cracks) {
  */
 function dragonKaiju(p, v) {
   const { bob } = gait(v);
+  const air = v.air ?? 0;
   stance(p, v, 0.7);
   groundShadow(p, -0.6, 3, v.air);
   const tw = (u) => 0.44 * (1 - u * 0.88);
   const tail = [];
   for (let j = 0; j <= 12; j++) {
     const u = j / 12;
-    tail.push([-1.0 - u * 2.7, Math.min(FOOT_Y - 0.08, -0.45 + u * 1.15 - u * u * u * 0.45 + sin(v.t * 1.8 - u * 3) * 0.1 * u)]);
+    const sway = sin(v.t * 1.8 - u * 3) * 0.1 * u;
+    const hang = Math.min(FOOT_Y - 0.08, -0.45 + u * 1.15 - u * u * u * 0.45 + sway);
+    tail.push([-1.0 - u * 2.7, lerp(hang, -0.45 + u * 0.35 + sway, air)]);
   }
   const neck = [[0.55, -0.62], [0.95, -1.15], [1.05, -1.65], [1.32, -1.98]];
   const nw = (u) => 0.46 - u * 0.2;
