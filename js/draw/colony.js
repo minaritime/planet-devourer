@@ -1,8 +1,10 @@
 import { TAU, hash } from '../util.js';
 import { blobPath, curvePath, ribbon, circle, oval, poly, hsl } from './pen.js';
 import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
+import { turnAround } from './jaws.js';
+import { gait, stance, groundShadow, dust, backPlates } from './kaiju.js';
 
-const { sin, cos, sqrt, PI } = Math;
+const { sin, cos, sqrt, max, PI } = Math;
 const GOLDEN = 2.39996;
 
 function cell(p, x, y, r, h, eye = false) {
@@ -63,7 +65,7 @@ function bell(p, v) {
 }
 
 /** 빨판 달린 굵은 촉수. 땅(발바닥 높이) 아래로는 내려가지 않고 바닥을 따라 눕는다 */
-function tentacle(p, v, x, y, a, len, w, i, hooks) {
+function tentacle(p, v, x, y, a, len, w, i) {
   const pts = [];
   for (let j = 0; j <= 10; j++) {
     const u = j / 10;
@@ -76,18 +78,16 @@ function tentacle(p, v, x, y, a, len, w, i, hooks) {
   for (let j = 2; j < 10; j++) {
     const [px, py] = pts[j];
     const r = w * (1 - (j / 10) * 0.8) * 0.32;
-    if (hooks && j % 3 === 0) p.fill(poly([px - r, py], [px + r * 0.4, py - r * 2.6], [px + r, py]), BONE);
-    else p.dot(px, py, r, hsl(v.hue + 30, 70, 85, 0.8), 0);
+    p.dot(px, py, r, hsl(v.hue + 30, 70, 85, 0.8), 0);
   }
 }
 
-/** 크라켄의 머리(외투막). lumpy 면 혹이 돋아 울퉁불퉁하다 */
-function mantle(p, v, lumpy) {
+/** 크라켄의 머리(외투막) */
+function mantle(p, v) {
   const pts = [];
   for (let i = 0; i <= 20; i++) {
     const a = PI + (i / 20) * PI;
-    const bump = lumpy ? 0.09 * sin(i * 2.9 + v.t * 1.5) + 0.06 * sin(i * 5.3) : 0;
-    const r = 1 + bump + 0.03 * sin(v.t * 3);
+    const r = 1 + 0.03 * sin(v.t * 3);
     pts.push([cos(a) * 0.95 * r, -0.05 + sin(a) * 1.3 * r]);
   }
   // 옆지느러미
@@ -106,33 +106,115 @@ function kraken(p, v) {
   const n = 8;
   for (let i = 0; i < n; i++) {
     const u = i / (n - 1);
-    tentacle(p, v, -0.6 + u * 1.2, 0.3, PI / 2 - (u - 0.5) * 1.8, 1.2 + 0.15 * sin(i * 2.3) + v.sub * 0.1, 0.2, i, false);
+    tentacle(p, v, -0.6 + u * 1.2, 0.3, PI / 2 - (u - 0.5) * 1.8, 1.2 + 0.15 * sin(i * 2.3) + v.sub * 0.1, 0.2, i);
   }
-  mantle(p, v, false);
+  mantle(p, v);
   for (let i = 0; i < 7; i++) p.dot(-0.5 + (i % 4) * 0.33, -1.0 + Math.floor(i / 4) * 0.35 + 0.1 * sin(i), 0.07, hsl(v.hue + 40, 100, 78), 0);
   p.c.save(); p.c.translate(0.2, -0.2); p.c.rotate(v.ang); p.eye(0, 0, 0.3); p.c.restore();
 }
 
-/** 4단계: 조금 뒤틀린 괴물 크라켄. 혹, 괴물 눈 여럿, 이빨 달린 둥근 입, 갈고리 촉수 */
-function twistedKraken(p, v) {
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const u = i / (n - 1);
-    tentacle(p, v, -0.65 + u * 1.3, 0.3, PI / 2 - (u - 0.5) * 2 + 0.2 * sin(i * 3.1), 1.15 + 0.35 * sin(i * 4.3) + v.sub * 0.1, 0.22, i, true);
+/** 촉수 하나를 점들로: 뿌리에서 위로 휘었다가 땅을 짚고 끝이 말린다 */
+function legTentacle(v, root, side, reach, phase) {
+  const g = gait(v);
+  const s = sin(g.ph + phase);
+  const lift = max(0, s) * 0.16 * g.k;
+  const gx = root[0] + side * reach + s * 0.18 * g.k;
+  const gy = FOOT_Y - 0.08 - lift;
+  const P = [root, [root[0] + side * 0.55, root[1] - 0.12], [gx - side * 0.12, gy - 0.65], [gx, gy]];
+  const pts = [];
+  for (let j = 0; j <= 10; j++) {
+    const u = j / 10;
+    const m = 1 - u;
+    pts.push([0, 1].map((k) => m * m * m * P[0][k] + 3 * m * m * u * P[1][k] + 3 * m * u * u * P[2][k] + u * u * u * P[3][k]));
   }
-  mantle(p, v, true);
-  // 고름처럼 부푼 세포 혹
-  for (let i = 0; i < 5; i++) cell(p, -0.65 + i * 0.32, -1.05 + 0.25 * sin(i * 2.2), 0.1 + 0.04 * sin(i * 1.7), v.hue + 50);
-  // 몸 아래쪽의 이빨 달린 둥근 입
-  const mo = 0.24 + v.mouth * 0.1 + v.act * 0.08;
-  p.fill(circle(-0.05, 0.22, mo), '#12020a');
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU + v.t * 0.3;
-    const w = (PI / 12) * 0.7;
-    p.fill(poly([-0.05 + cos(a - w) * mo, 0.22 + sin(a - w) * mo], [-0.05 + cos(a) * mo * 0.5, 0.22 + sin(a) * mo * 0.5], [-0.05 + cos(a + w) * mo, 0.22 + sin(a + w) * mo]), 'hsl(40 60% 92%)');
+  const curl = sin(v.t * 2 + phase) * 0.05;
+  pts.push([gx + side * 0.25, gy + 0.04], [gx + side * 0.45, gy - 0.1 + curl], [gx + side * 0.48, gy - 0.3 + curl]);
+  return pts;
+}
+
+/** 등에 진 소용돌이 껍데기. 테두리를 따라 빛나는 등판이 솟는다 */
+function shell(p, v, [cx, cy], r) {
+  const rim = [];
+  for (let i = 0; i < 7; i++) {
+    const a = -2.75 + i * 0.36;
+    rim.push({ x: cx + cos(a) * r * 0.92, y: cy + sin(a) * r * 0.92, nx: cos(a), ny: sin(a), s: 0.34 + 0.16 * sin(i * 0.9 + 0.4) });
   }
-  monsterEye(p, [0.25, -0.35], 0.22, v.hue);
-  for (const [x, y, r] of [[-0.3, -0.55, 0.12], [-0.05, -0.85, 0.09], [0.55, -0.75, 0.08], [-0.6, -0.2, 0.07]]) monsterEye(p, [x, y], r, v.hue);
+  backPlates(p, v, rim, v.hue + 50);
+  p.body(circle(cx, cy, r), { x: cx, y: cy, r, h: v.hue + 25, w: 0.06 });
+  // 껍데기 띠와 소용돌이
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + 0.3;
+    p.line((c) => { c.moveTo(cx + cos(a) * r * 0.3, cy + sin(a) * r * 0.3); c.quadraticCurveTo(cx + cos(a + 0.5) * r * 0.7, cy + sin(a + 0.5) * r * 0.7, cx + cos(a + 0.35) * r * 0.97, cy + sin(a + 0.35) * r * 0.97); }, { color: hsl(v.hue + 25, 60, 25, 0.55), w: 0.05, glow: 0 });
+  }
+  p.line((c) => {
+    for (let j = 0; j <= 60; j++) {
+      const th = (j / 60) * 3.4 * PI;
+      const rr = r * 0.08 * Math.exp(th * 0.235);
+      const x = cx + cos(th + 1) * rr;
+      const y = cy + sin(th + 1) * rr;
+      if (j) c.lineTo(x, y); else c.moveTo(x, y);
+    }
+  }, { color: hsl(v.hue + 40, 100, 80, 0.7), w: 0.04, glow: 0.1 });
+}
+
+/**
+ * 4단계: 촉수를 다리 삼아 몸을 높이 들어 올린 거대 크라켄 괴수.
+ * 등에 단단한 소용돌이 껍데기, 앞으로 치켜든 갈고리 촉수 둘, 큰 부리.
+ */
+function krakenKaiju(p, v) {
+  const { bob } = gait(v);
+  stance(p, v, 0.78);
+  groundShadow(p, 0, 2.6);
+  const lifted = (draw) => { p.c.save(); p.c.translate(0, bob); draw(); p.c.restore(); };
+  const legs = [[-0.55, -1, 1.15, 0], [-0.25, -1, 0.75, PI], [0.1, 1, 0.7, 0], [0.45, 1, 1.1, PI], [-0.4, -1, 1.45, PI * 0.5], [0.3, 1, 1.4, PI * 1.5]];
+  const drawLeg = ([x, side, reach, phase], far) => {
+    const pts = legTentacle(v, [x, -0.6 + bob], side, reach, phase);
+    const path = (c) => blobPath(c, ribbon(pts, (u) => 0.3 * (1 - u * 0.78)));
+    p.body(path, { x, y: 0, r: 1.2, h: v.hue + (far ? -12 : 0), w: 0.045 });
+    if (far) { p.fill(path, 'rgba(0,0,0,.3)'); return pts[10][0]; }
+    for (let j = 4; j < pts.length - 1; j += 2) p.dot(pts[j][0] - side * 0.05, pts[j][1] + 0.07, 0.055, hsl(v.hue + 30, 70, 85, 0.8), 0);
+    return pts[10][0];
+  };
+  lifted(() => {
+    shell(p, v, [-0.55, -1.55], 0.95);
+    // 앞으로 치켜든 두 갈고리 촉수
+    [[0.55, 1.6, -2.05, 0], [0.35, 1.15, -2.4, 1.7]].forEach(([x, tx, ty, ph]) => {
+      const sway = sin(v.t * 1.7 + ph) * 0.12;
+      const pts = [];
+      for (let j = 0; j <= 10; j++) {
+        const u = j / 10;
+        pts.push([x + (tx - x) * u + sin(u * PI) * 0.35, -0.75 + (ty + sway + 0.75) * u + sin(u * PI) * 0.15]);
+      }
+      p.body((c) => blobPath(c, ribbon(pts, (u) => 0.24 * (1 - u * 0.7))), { x: tx, y: ty, r: 1, w: 0.045 });
+      const [ex, ey] = pts[10];
+      p.fill(poly([ex - 0.08, ey + 0.04], [ex + 0.28, ey - 0.12], [ex + 0.1, ey + 0.12]), BONE);
+    });
+  });
+  const feet = legs.slice(0, 2).concat(legs.slice(4)).map((l) => drawLeg(l, true));
+  lifted(() => {
+    p.body((c) => blobPath(c, [[1.1, -0.95], [0.95, -1.6], [0.3, -1.9], [-0.4, -1.7], [-0.68, -1.0], [-0.45, -0.42], [0.2, -0.3], [0.85, -0.5]]), { x: 0.25, y: -1.05, r: 1.1, w: 0.06 });
+    for (let i = 0; i < 3; i++) p.line((c) => c.arc(0.2, -1.05, 0.45 + i * 0.16, -2.5, -1.2), { color: hsl(v.hue, 80, 85, 0.3), w: 0.03, glow: 0 });
+    swallowed(p, v);
+  });
+  feet.push(...legs.slice(2, 4).map((l) => drawLeg(l, false)));
+  lifted(() => {
+    // 큰 부리: 아래 부리가 입꼬리를 중심으로 벌어진다
+    const open = 0.1 + v.mouth * 0.45 + v.act * 0.25;
+    const H = [0.62, -0.6];
+    const turn = turnAround(H, open * 0.9);
+    const horn = (path) => { p.fill(path, 'hsl(28 30% 20%)'); p.line(path, { color: 'hsl(40 45% 80%)', w: 0.03, glow: 0 }); };
+    p.fill(poly(...[[0.62, -0.6], [0.95, -0.6], [1.02, -0.44], [0.66, -0.44]].map(turn)), '#14040e');
+    horn(poly(...[[0.6, -0.62], [0.97, -0.6], [1.03, -0.42], [0.9, -0.48], [0.62, -0.46]].map(turn)));
+    horn(poly([0.55, -0.8], [0.95, -0.82], [1.2, -0.68], [1.17, -0.48], [1.03, -0.58], [0.6, -0.6]));
+    monsterEye(p, [0.66, -1.15], 0.15, v.hue);
+  });
+  dust(p, v, feet);
+  p.c.restore();
+}
+
+/** 삼킨 먹이가 몸속에 잠깐 비친다 */
+function swallowed(p, v) {
+  v.bits.forEach((b, i) => p.dot(0.1 + sin(i * 2.4 + v.t) * 0.3, -1.0 + cos(i * 1.7 + v.t) * 0.25, 0.08 * b.life, hsl(b.hue, 90, 66, 0.8 * b.life), 0));
 }
 
 /** 행성 하나를 통째로 감싼 그물 */
@@ -166,6 +248,6 @@ function globe(p, v) {
 export const drawClone = (p, v) => cluster(p, v);
 
 export function drawColony(p, v, form) {
-  // 2단계: 기본 해파리, 3단계: 크라켄, 4단계: 뒤틀린 괴물 크라켄
-  [cluster, bell, kraken, twistedKraken, globe][form](p, v);
+  // 2단계: 기본 해파리, 3단계: 크라켄, 4단계: 껍데기를 진 크라켄 괴수
+  [cluster, bell, kraken, krakenKaiju, globe][form](p, v);
 }

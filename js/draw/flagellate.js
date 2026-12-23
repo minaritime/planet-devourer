@@ -1,7 +1,8 @@
 import { TAU } from '../util.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
-import { monsterEye, BONE } from './monsterFish.js';
+import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
+import { gait, stance, groundShadow, dust, limb, alongSpine, backPlates, armorScales } from './kaiju.js';
 
 const { sin, cos, PI } = Math;
 
@@ -36,17 +37,7 @@ function cell(p, v) {
 }
 
 /** 뱀에서 용까지 같은 뼈대로 그리고, 자랄수록 부위를 더한다 */
-/** 뒤틀린 몸: 마디마다 옆으로 꺾여 꿈틀거린다 */
-function kink(chain, t) {
-  return chain.map(([x, y], i) => {
-    const q = node(chain, i);
-    const k = sin(i * 1.3 + t * 2) * 0.13 * Math.min(1, i / 4);
-    return [x + q.nx * k, y + q.ny * k];
-  });
-}
-
 function serpent(p, v, o) {
-  if (o.twisted) v = { ...v, chain: kink(v.chain, v.t) };
   const { chain } = v;
   const n = chain.length;
   const width = (u) => o.w * (1 - u * 0.9) * (0.75 + 0.35 * sin(Math.min(1, u * 3.2) * PI * 0.5));
@@ -92,22 +83,6 @@ function serpent(p, v, o) {
     const w = width(i / n) * 0.82;
     p.line((c) => { c.moveTo(q.x + q.nx * w, q.y + q.ny * w); c.quadraticCurveTo(q.x - q.tx * 0.14, q.y - q.ty * 0.14, q.x - q.nx * w, q.y - q.ny * w); }, { color: hsl(v.hue, 100, 74, 0.5), w: 0.03, glow: 0 });
     if (o.gems && i % 3 === 0) p.dot(q.x, q.y, 0.08 * (1 - i / n / 1.6), hsl(v.hue + 150, 100, 80), 0);
-  }
-  if (o.twisted) {
-    // 등에서 솟은 뼈 가시와 몸통에 돋은 눈
-    for (let i = 3; i < n - 3; i += 3) {
-      const q = node(chain, i);
-      const w = width(i / n);
-      const s = -v.face;
-      const bx = q.x + q.nx * s * w * 0.8;
-      const by = q.y + q.ny * s * w * 0.8;
-      const len = 0.3 + 0.18 * sin(i * 2.7);
-      p.fill(poly([bx + q.tx * 0.07, by + q.ty * 0.07], [bx + q.nx * s * len - q.tx * 0.12, by + q.ny * s * len - q.ty * 0.12], [bx - q.tx * 0.07, by - q.ty * 0.07]), BONE);
-    }
-    for (const i of [6, 11, 16]) {
-      const q = node(chain, i);
-      monsterEye(p, [q.x, q.y], 0.08 * (1 - i / n / 2), v.hue);
-    }
   }
   head(p, v, o);
 }
@@ -171,28 +146,104 @@ function head(p, v, o) {
     x.closePath();
   }, { x: 0.2, y: -0.1, r: 0.85, w: 0.05 });
   // 이빨: 뿌리는 제 턱 속에 숨고, 끝은 반대쪽 턱 위로 겹친다
-  teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], fangScale: o.twisted ? 2.4 : 1.75, side: -1, shift: 0.5 });
-  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], fangScale: o.twisted ? 2.6 : 1.75, side: 1 });
+  teethAlong(p, low, { n: 4, size: 0.11, fangs: [2], fangScale: o.fierce ? 2.2 : 1.75, side: -1, shift: 0.5 });
+  teethAlong(p, up, { n: 5, size: 0.12, fangs: [3], fangScale: o.fierce ? 2.4 : 1.75, side: 1 });
   // 주둥이 위 비늘 줄과 콧구멍
   for (let i = 0; i < 3; i++) p.line((x) => x.arc(0.45 + i * 0.16, -0.36 + i * 0.02, 0.08, 0.3, PI - 0.3), { color: hsl(v.hue, 100, 82, 0.35), w: 0.022, glow: 0 });
   p.dot(0.98, -0.24 - open * 0.1, 0.03, hsl(v.hue, 70, 20), 0);
   if (o.whisker) for (const s of [-1, 1]) {
     p.line((x) => { x.moveTo(0.9, -0.1); x.bezierCurveTo(0.9, 0.5 * s - 0.1, 0.1, 0.6 * s + sin(v.t * 3) * 0.2, -0.9, 0.75 * s + sin(v.t * 3 + 1) * 0.25); }, { w: 0.045 });
   }
-  if (o.twisted) {
-    monsterEye(p, [0.3, -0.22], 0.14, v.hue);
-    monsterEye(p, [0.04, -0.34], 0.075, v.hue);
-  } else p.eye(0.28, -0.22, 0.16);
+  if (o.fierce) monsterEye(p, [0.3, -0.24], 0.12, v.hue);
+  else p.eye(0.28, -0.22, 0.16);
   c.restore();
+}
+
+/** 접힌 박쥐 날개: 팔뼈가 위로 솟고 손가락뼈 사이에 막이 있다. far 면 건너편 날개 */
+function foldedWing(p, v, root, far) {
+  const lift = sin(v.t * 1.6) * 0.08 + (far ? -0.3 : 0);
+  const wrist = [root[0] + 0.1, root[1] - 1.6 + lift];
+  const tips = [[-1.3, -2.15], [-1.85, -1.2], [-1.9, -0.35]].map(([x, y]) => [root[0] + x, root[1] + y + lift * 0.6]);
+  const h = v.hue + 150;
+  const at = (x, y) => [root[0] + x, root[1] + y + lift * 0.5];
+  const path = (c) => {
+    c.moveTo(root[0] + 0.2, root[1]); c.lineTo(...wrist);
+    c.quadraticCurveTo(...at(-0.5, -2.15), ...tips[0]);
+    c.quadraticCurveTo(...at(-1.15, -1.35), ...tips[1]);
+    c.quadraticCurveTo(...at(-1.4, -0.85), ...tips[2]);
+    c.quadraticCurveTo(...at(-1.1, -0.15), root[0] - 0.5, root[1] + 0.25);
+    c.closePath();
+  };
+  p.body(path, { x: root[0] - 0.8, y: root[1] - 0.6, r: 1.3, h, w: 0.045 });
+  if (far) p.fill(path, 'rgba(0,0,0,.3)');
+  p.line((c) => { c.moveTo(root[0] + 0.15, root[1]); c.lineTo(...wrist); }, { w: 0.09, color: hsl(v.hue, 60, far ? 45 : 70) });
+  for (const t of tips) p.line((c) => { c.moveTo(...wrist); c.lineTo(...t); }, { w: 0.04, color: hsl(v.hue, 60, far ? 45 : 75), glow: 0 });
+  p.fill(poly([wrist[0] - 0.05, wrist[1]], [wrist[0] + 0.12, wrist[1] - 0.22], [wrist[0] + 0.08, wrist[1] + 0.04]), BONE);
+}
+
+/**
+ * 4단계: 네 발로 땅을 딛은 거대 용 괴수. 높이 든 목, 뿔 왕관, 접힌 큰 날개,
+ * 불빛처럼 빛나는 등판, 땅에 끌리는 굵은 꼬리.
+ */
+function dragonKaiju(p, v) {
+  const { bob } = gait(v);
+  stance(p, v, 0.76);
+  groundShadow(p, -0.6, 2.9);
+  const tw = (u) => 0.42 * (1 - u * 0.85);
+  const tail = [];
+  for (let j = 0; j <= 12; j++) {
+    const u = j / 12;
+    tail.push([-0.85 - u * 2.6, Math.min(FOOT_Y - 0.08, -0.35 + u * 1.05 - u * u * u * 0.4 + sin(v.t * 1.8 - u * 3) * 0.1 * u)]);
+  }
+  const neck = [[0.45, -0.45], [0.82, -1.0], [1.12, -1.5]];
+  const nw = (u) => 0.38 - u * 0.1;
+  const spine = [
+    ...neck.slice(1).map(([x, y], i) => [x - 0.28, y + 0.02 - i * 0.04]),
+    [0.15, -0.88], [-0.3, -0.96], [-0.75, -0.82],
+    ...[2, 4, 6, 8, 10].map((j) => [tail[j][0], tail[j][1] - tw(j / 12) * 0.8]),
+  ];
+  const torso = [[0.85, -0.35], [0.5, -0.85], [-0.2, -0.98], [-0.85, -0.8], [-1.15, -0.35], [-0.95, 0.22], [-0.3, 0.4], [0.45, 0.35], [0.85, 0.05]];
+  const lifted = (draw) => { p.c.save(); p.c.translate(0, bob); draw(); p.c.restore(); };
+  lifted(() => {
+    foldedWing(p, v, [0.4, -0.8], true);
+    const end = tail[12];
+    for (const s of [-1, 0, 1]) p.body((c) => c.ellipse(end[0] - 0.25, end[1] + s * 0.16, 0.45, 0.12, s * 0.5 + 0.2, 0, TAU), { x: end[0], y: end[1], r: 0.4, h: v.hue + 150, w: 0.035 });
+    backPlates(p, v, alongSpine(spine, (u) => 0.28 + 0.36 * sin(PI * (0.2 + u * 0.8))), v.hue - 25);
+    p.body((c) => blobPath(c, ribbon(tail, tw)), { x: -2, y: 0.2, r: 1.4, w: 0.05 });
+  });
+  const feet = [];
+  feet.push(limb(p, v, { hip: [0.6, 0.12], thick: 0.23, phase: PI, far: true, knee: -0.5 }));
+  feet.push(limb(p, v, { hip: [-0.65, 0.02], thick: 0.29, phase: 0, far: true }));
+  lifted(() => {
+    p.body((c) => blobPath(c, ribbon(neck, nw)), { x: 0.8, y: -0.9, r: 0.8, w: 0.05 });
+    p.body((c) => blobPath(c, torso), { x: -0.2, y: -0.3, r: 1.3, w: 0.06 });
+    for (let i = 0; i < 6; i++) {
+      const x = 0.55 - i * 0.24;
+      p.line((c) => { c.moveTo(x + 0.04, 0.0); c.quadraticCurveTo(x - 0.06, 0.2, x, 0.36); }, { color: hsl(v.hue + 20, 60, 85, 0.3), w: 0.025, glow: 0 });
+    }
+    for (let i = 0; i < 4; i++) p.line((c) => c.arc(0.8 + i * 0.12, -0.62 - i * 0.2, 0.2, -0.4, 1.2), { color: hsl(v.hue + 20, 60, 85, 0.3), w: 0.025, glow: 0 });
+    armorScales(p, v, [[0.1, -0.65], [-0.3, -0.72], [-0.7, -0.6], [-0.1, -0.35], [-0.5, -0.38], [-0.85, -0.2]], 0.16);
+    foldedWing(p, v, [0.05, -0.7], false);
+  });
+  feet.push(limb(p, v, { hip: [-0.8, 0.06], thick: 0.3, phase: PI }));
+  feet.push(limb(p, v, { hip: [0.48, 0.16], thick: 0.24, phase: 0, knee: -0.5 }));
+  lifted(() => {
+    p.c.save();
+    p.c.translate(1.22, -1.62);
+    head(p, { ...v, ang: 0.22, face: 1 }, { head: 1.05, horns: 3, mane: true, whisker: true, finHue: 150, fierce: true });
+    p.c.restore();
+  });
+  dust(p, v, feet);
+  p.c.restore();
 }
 
 export function drawFlagellate(p, v, form) {
   if (form === 0) return cell(p, v);
   const s = v.sub;
-  // 2단계: 뿔도 다리도 없는 기본 바다뱀, 3단계: 형상이 보이는 용, 4단계: 꺾이고 눈과 뼈 가시가 돋은 괴물 용
+  // 2단계: 뿔도 다리도 없는 기본 바다뱀, 3단계: 형상이 보이는 용, 4단계: 네 발로 선 용 괴수
   if (form === 1) return serpent(p, v, { len: 4, w: 0.42, fin: 0.16 + s * 0.05, finStep: 3, finHue: -28, tuft: 0.7, head: 0.86, horns: 0, legs: 0 });
   if (form === 2) return serpent(p, v, { len: 6, w: 0.46, fin: 0.34 + s * 0.05, finStep: 2, finHue: -36, tuft: 1.2, head: 1, horns: 1 + (s > 0), mane: true, whisker: true, legs: 2 + (s > 1 ? 2 : 0), wings: 0.8 + s * 0.22 });
-  if (form === 3) return serpent(p, v, { len: 7, w: 0.46, fin: 0.42, finStep: 2, finHue: 130, tuft: 1.4, head: 1.05, horns: 3, mane: true, whisker: true, legs: 2, wings: 1.15 + s * 0.2, twisted: true });
+  if (form === 3) return dragonKaiju(p, v);
   const { c } = p;
   const g = c.createRadialGradient(0, 0, 0.2, 0, 0, 3);
   g.addColorStop(0, hsl(v.hue, 100, 70, 0.5)); g.addColorStop(1, 'transparent');
