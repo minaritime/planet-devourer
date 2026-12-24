@@ -41,10 +41,12 @@ export const REGIONS = [
     id: 'sewer', name: '하수구', chain: true, harm: 2, form: 1, sub: 1, mech: 'sewer', walk: true,
     sizes: [0.3, 0.4, 0.5, 0.7, 1],
     owner: 'croc',
+    // 화면이 정신없어 바퀴벌레, 미꾸라지, 버려진 거북, 쥐왕, 뉴트리아는 뺐다(12/24 사용자 결정, 정의는 남김)
+    population: 42,
     tiers: [
-      [{ t: 'roach', s: 0.4 }, { t: 'rat', s: 0.6 }, { t: 'loach', s: 0.55 }, { t: 'larvae', s: 0.3, w: 0.7 }],
-      [{ t: 'turtle', s: 0.84 }, { t: 'ratking', s: 0.8 }, { t: 'bullfrog', s: 0.8 }],
-      [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }, { t: 'nutria', s: 0.8 }],
+      [{ t: 'rat', s: 0.6 }, { t: 'larvae', s: 0.3, w: 0.7 }],
+      [{ t: 'bullfrog', s: 0.8 }],
+      [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }],
       [{ t: 'raccoon', s: 0.86 }, { t: 'catfish', s: 0.86 }, { t: 'snakehead', s: 0.84 }],
     ],
     // 왜가리는 실제 크기(약 1m)에 맞춰 너구리보다 조금 큰 정도

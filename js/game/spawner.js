@@ -145,8 +145,12 @@ function place(g, entry, tier, inside) {
   }
 }
 
+/** 한 번에 있는 수: 지역마다 따로 정할 수 있다(하수구) */
+const populationOf = (g) => g.region.population ?? POPULATION;
+
 export function fillRegion(g) {
-  for (let i = 0; i < POPULATION * 1.6 && g.ents.length < POPULATION; i++) spawnOne(g, true);
+  const pop = populationOf(g);
+  for (let i = 0; i < pop * 1.6 && g.ents.length < pop; i++) spawnOne(g, true);
 }
 
 function spawnOne(g, inside) {
@@ -256,6 +260,6 @@ export function updateSpawns(g, dt) {
   g.strafeT = (g.strafeT ?? 0) - dt;
   if (g.spawnT > 0) return;
   g.spawnT = 0.09;
-  if (g.ents.length < POPULATION) spawnOne(g, false);
+  if (g.ents.length < populationOf(g)) spawnOne(g, false);
   spawnHazards(g);
 }
