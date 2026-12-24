@@ -1,11 +1,14 @@
 import { SPECIES } from './data/species.js';
 import { formatSize } from './util.js';
 import { createGame } from './game/game.js';
+import { createWar } from './game/war.js';
+import { WAR_END } from './data/war.js';
 import { createInput } from './game/input.js';
 import { createSound } from './sound.js';
 import { createStore } from './save.js';
 import { createUi } from './ui.js';
 import { render } from './draw/render.js';
+import { renderWar } from './draw/war.js';
 
 const MAX_DT = 1 / 30;
 const AUTOSAVE_SEC = 5;
@@ -55,6 +58,7 @@ function setMuted(next) {
 function pause() {
   if (!game || paused || game.phase === 'end') return;
   paused = true;
+  input.reset();
   save();
   sound.pause();
   ui.openPause();
@@ -69,7 +73,19 @@ function quit() {
   ui.showTitle();
 }
 
+/** 나라(마지막 전투)를 시작한다. 도시에서 넘어오거나 저장에서 이어 한다 */
+function startWar(id, from) {
+  game = createWar({ species: id, ...from }, { sound, on: (name, data) => events[name]?.(data) });
+  paused = false;
+  input.reset();
+  ui.hideHud();
+  resize();
+  game.begin();
+}
+
 const events = {
+  war() { startWar(game.spec.id, { stats: game.stats, war: { nation: 0 } }); },
+  banner({ big, small }) { ui.banner(big, small); },
   region({ index, region }) {
     ui.banner(region.name, ui.preyText(region, game.tier));
     sound.region(index);
@@ -79,7 +95,7 @@ const events = {
   end() {
     store.saveSlot(game.spec.id, { ...game.snapshot(), done: true });
     sound.silence();
-    ui.showEnding(game.spec, game.stats);
+    ui.showEnding(game.mode === 'war' ? { ...game.spec, ...WAR_END } : game.spec, game.stats);
   },
   save,
 };
@@ -87,6 +103,7 @@ const events = {
 const ui = createUi(store, {
   start(id, from) {
     sound.unlock();
+    if (from.war) { startWar(id, from); ui.hideTitle(); return; }
     game = createGame({ species: id, ...from }, { sound, on: (name, data) => events[name]?.(data) });
     paused = false;
     input.reset();
@@ -98,6 +115,7 @@ const ui = createUi(store, {
   resume() {
     if (!paused) return;
     paused = false;
+    input.reset();
     sound.unlock();
   },
   pause,
@@ -144,8 +162,8 @@ function frame(now) {
   watchPace(sec);
   game.update(dt, input);
   if (game.phase === 'end') return;
-  render(ctx, game, dpr);
-  ui.updateHud(game);
+  if (game.mode === 'war') renderWar(ctx, game, dpr);
+  else { render(ctx, game, dpr); ui.updateHud(game); }
   saveT += dt;
   if (saveT < AUTOSAVE_SEC) return;
   saveT = 0;

@@ -21,7 +21,7 @@ const EYE_BLINK_SEC = 0.16;
 const glows = new Map();
 
 /** 색마다 한 번만 만들어 두고 늘려 쓰는 빛 */
-function glow(hue) {
+export function glow(hue) {
   const key = Math.round((((hue % 360) + 360) % 360) / 12) * 12;
   if (!glows.has(key)) {
     const t = document.createElement('canvas');
@@ -176,7 +176,7 @@ function worldBack(c, g) {
   }
 }
 
-function drawParticles(c, g) {
+export function drawParticles(c, g) {
   c.globalCompositeOperation = 'lighter';
   for (const p of g.fx.parts) {
     if (p.ring) {
@@ -268,7 +268,7 @@ function drawDarkness(c, g) {
   c.fillRect(0, 0, w, h);
 }
 
-function drawLabels(c, g) {
+export function drawLabels(c, g) {
   c.textAlign = 'center';
   c.font = '700 17px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif';
   c.lineJoin = 'round';

@@ -12,8 +12,9 @@ import { roadArt2 } from './road2.js';
 import { townArt2 } from './town2.js';
 import { alleyTopArt } from './alleyTop.js';
 import { alleyTopArt2 } from './alleyTop2.js';
+import { warArt } from './warArt.js';
 
-const ART = { ...seaArt, ...sewerArt, ...sewerArt2, ...sewerArt3, ...cityArt, ...roadArt, ...roadArt2, ...townArt, ...townArt2, ...bigStructuresArt };
+const ART = { ...seaArt, ...sewerArt, ...sewerArt2, ...sewerArt3, ...cityArt, ...roadArt, ...roadArt2, ...townArt, ...townArt2, ...bigStructuresArt, ...warArt };
 /** 위에서 내려다보는 지역(뒷골목)의 그림 */
 const TOP_ART = { ...alleyTopArt, ...alleyTopArt2 };
 const FRAMES = 10;

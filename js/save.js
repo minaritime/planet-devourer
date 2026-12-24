@@ -6,6 +6,8 @@ const KEY = 'planet-devourer-v1';
 const LAST = REGIONS.length - 1;
 /** 지역을 줄이기 전의 지역 수. 그때 저장한 번호도 읽을 수 있어야 한다 */
 const OLD_REGION_COUNT = 9;
+/** 저장할 수 있는 나라 번호의 범위 */
+const WAR_NATIONS = 30;
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const count = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
@@ -24,6 +26,10 @@ export function readSlot(raw) {
     growth: !moved && Number.isFinite(raw.growth) ? Math.min(0.99, Math.max(0, raw.growth)) : 0,
     reached: isInt(raw.reached, 0, OLD_REGION_COUNT - 1) ? Math.max(Math.min(raw.reached, LAST), region) : region,
     done: raw.done === true,
+    // 나라(도시 다음 전투)까지 갔으면 몇 번째 나라인지
+    war: isInt(raw.war?.nation, 0, WAR_NATIONS - 1) ? { nation: raw.war.nation } : undefined,
+    // 가 본 가장 먼 나라. 다른 지역을 다시 해도 지워지지 않는다
+    warAt: isInt(raw.warAt, 0, WAR_NATIONS - 1) ? raw.warAt : isInt(raw.war?.nation, 0, WAR_NATIONS - 1) ? raw.war.nation : undefined,
     stats: { eaten: count(s.eaten), deaths: count(s.deaths), seconds: count(s.seconds), seen: Array.isArray(s.seen) ? s.seen.filter((x) => typeof x === 'string').slice(0, 200) : [] },
   };
 }
@@ -44,7 +50,9 @@ export function createStore(storage) {
       const data = read();
       const prev = readSlot(data.slots?.[id]);
       const reached = Math.max(prev?.reached ?? 0, snap.region);
-      write({ ...data, slots: { ...data.slots, [id]: { ...snap, reached, done: prev?.done === true || snap.done === true } } });
+      const warAt = Math.max(prev?.warAt ?? -1, snap.war?.nation ?? -1);
+      const slot = { ...snap, reached, done: prev?.done === true || snap.done === true, ...(warAt >= 0 ? { warAt } : {}) };
+      write({ ...data, slots: { ...data.slots, [id]: slot } });
     },
     muted: () => read().muted === true,
     setMuted(muted) { write({ ...read(), muted }); },

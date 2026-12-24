@@ -1,8 +1,8 @@
 import { TAU, lerp } from '../util.js';
-import { blobPath, ribbon, oval, circle, poly, hsl } from './pen.js';
+import { blobPath, ribbon, circle, hsl } from './pen.js';
 import { monsterFish, monsterEye, FOOT_Y } from './monsterFish.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
-import { bodyMotion, stance, lifted, groundShadow, dust, foreleg, hindleg, sailFin, armorScales } from './kaiju.js';
+import { bodyMotion, stance, lifted, groundShadow, dust, foreleg, hindleg, sailFin, armorScales, backPlates, alongSpine, horn } from './kaiju.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -34,31 +34,6 @@ function drop(p, v) {
   p.dot(nx + 0.04, 0.1, 0.12, hsl(v.hue + 60, 100, 82), 0.2);
   const eyes = v.grow > 0.55 ? [[0.42, -0.3, 0.2], [0.12, -0.56, 0.12]] : [[0.4, -0.26, 0.21]];
   for (const [x, y, r] of eyes) p.eye(x, y, r);
-}
-
-function livingHole(p, v) {
-  const { c } = p;
-  const halo = c.createRadialGradient(0, 0, 0.6, 0, 0, 2.7);
-  halo.addColorStop(0, hsl(v.hue, 100, 60, 0.55)); halo.addColorStop(0.4, hsl(v.hue + 60, 100, 50, 0.16)); halo.addColorStop(1, 'transparent');
-  p.fill(circle(0, 0, 2.7), halo);
-  const disk = (from, to) => {
-    for (let i = 0; i < 8; i++) {
-      const r = 1.2 + i * 0.17;
-      p.line((x) => x.ellipse(0, 0, r, r * 0.3, -0.24 + sin(v.t * 0.5) * 0.05, from, to), { color: hsl(v.hue + i * 14, 100, 80 - i * 6, 0.85 - i * 0.09), w: 0.1, glow: i < 3 ? 0.1 : 0 });
-    }
-  };
-  disk(PI, TAU);
-  p.fill(circle(0, 0, 1), '#000');
-  p.line(circle(0, 0, 1.03), { color: hsl(v.hue, 100, 86), w: 0.05 });
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * TAU - v.t * 0.5;
-    const r = 0.94 - v.mouth * 0.08;
-    p.fill(poly([cos(a - 0.1) * r, sin(a - 0.1) * r], [cos(a) * (r - 0.26), sin(a) * (r - 0.26)], [cos(a + 0.1) * r, sin(a + 0.1) * r]), hsl(v.hue, 70, 88, 0.55));
-  }
-  p.fill(oval(0, -0.05, 0.44, 0.2 + 0.03 * sin(v.t * 2)), hsl(v.hue, 100, 72));
-  p.fill(oval(0.06, -0.05, 0.08, 0.2), '#000');
-  disk(0, PI);
-  for (let i = 0; i < 14; i++) { const a = i * 0.45 + v.t * (1.5 - i * 0.05); const r = 1.3 + (i % 7) * 0.17; const x = cos(a) * r; const y = sin(a) * r * 0.3 - x * 0.24; if (sin(a) > 0) p.dot(x, y, 0.045, '#fff', 0); }
 }
 
 /** 물고기 괴수의 머리: 뼈 투구를 쓴 머리, 앞으로 나온 주걱턱, 빛이 새는 아가미, 작고 매서운 눈 */
@@ -101,15 +76,31 @@ function fishKaijuHead(p, v) {
   monsterEye(p, [1.45, -0.5 - open * 0.05], 0.12, v.hue);
 }
 
+/** 최종 형태의 왕관 뿔: 뼈 투구 뒤로 길게 젖힌 뿔 둘과 작은 뿔 하나 */
+function crown(p) {
+  horn(p, [1.2, -0.82], [0.8, -1.3], [0.22, -1.52], 0.08);
+  horn(p, [1.5, -0.74], [1.3, -1.1], [0.9, -1.36], 0.06);
+  horn(p, [0.85, -0.82], [0.55, -1.08], [0.15, -1.12], 0.05);
+}
+
+/** 최종 형태: 몸을 따라 흐르는 빛줄기 */
+function veins(p, v) {
+  const pulse = 0.4 + 0.3 * sin(v.t * 2.2);
+  for (const pts of [[[0.7, -0.2], [0.1, -0.35], [-0.6, -0.3], [-1.1, -0.1]], [[0.6, 0.15], [-0.1, 0.12], [-0.8, 0.05]]]) {
+    p.line((c) => { c.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) c.lineTo(...pts[i]); }, { color: hsl(v.hue + 40, 100, 75, pulse), w: 0.035, glow: 0.1 });
+  }
+}
+
 /**
  * 4단계: 네 발로 땅을 짚은 물고기 괴수.
+ * grand(5단계, 나라): 몸이 더 크고, 등과 꼬리에 빛나는 결정판, 머리에 왕관 뿔, 더 큰 돛 지느러미, 몸의 빛줄기.
  * 지느러미가 다리가 된 물고기 괴물(살 붙은 지느러미 다리), 등을 따라 솟은 큰 돛 지느러미,
  * 뼈 투구를 쓴 머리, 땅에 끌리는 굵은 꼬리와 큰 꼬리지느러미.
  */
-function fishKaiju(p, v) {
+function fishKaiju(p, v, grand = false) {
   // 몸 가운데를 축으로 걸음에 따라 출렁이고 기운다(걷기, 갤럽, 점프, 내려앉기)
   const m = bodyMotion(v, -0.2, -0.35);
-  stance(p, v, 0.78);
+  stance(p, v, grand ? 1 : 0.78);
   groundShadow(p, -0.6, 2.9, v.air);
   const fin = v.hue + 30;
   const tw = (u) => 0.46 * (1 - u * 0.8);
@@ -130,7 +121,9 @@ function fishKaiju(p, v) {
     const tf = [[tx + 0.2, ty - 0.12], [tx - 0.4, ty - 0.95 + flap], [tx - 0.62, ty - 1.0 + flap], [tx - 0.35, ty - 0.3], [tx - 0.6, ty + 0.3 + flap], [tx - 0.42, ty + 0.34 + flap], [tx + 0.2, ty + 0.12]];
     p.body((c) => { tf.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); }, { x: tx - 0.3, y: ty - 0.3, r: 0.8, h: fin, w: 0.04 });
     for (const q of [tf[1], tf[2], tf[4]]) p.line((c) => { c.moveTo(tx + 0.1, ty); c.lineTo(...q); }, { color: hsl(fin, 100, 85, 0.4), w: 0.02, glow: 0 });
-    sailFin(p, v, spine, (u) => 0.35 + 0.55 * sin(PI * (0.12 + u * 0.88)), v.hue + 40);
+    if (grand) backPlates(p, v, alongSpine([3, 5, 7, 9].map((j) => [tail[j][0], tail[j][1] - tw(j / 10) * 0.8]), (u) => 0.42 - u * 0.2), v.hue + 40);
+    const sail = grand ? (u) => 0.5 + 0.85 * sin(PI * (0.12 + u * 0.88)) : (u) => 0.35 + 0.55 * sin(PI * (0.12 + u * 0.88));
+    sailFin(p, v, spine, sail, v.hue + 40);
     p.body((c) => blobPath(c, ribbon(tail, tw)), { x: -2, y: 0.2, r: 1.4, w: 0.05 });
   });
   const feet = [
@@ -142,10 +135,11 @@ function fishKaiju(p, v) {
     p.fill((c) => c.ellipse(-0.15, 0.25, 0.85, 0.14, -0.05, 0, TAU), hsl(v.hue + 20, 90, 80, 0.16));
     armorScales(p, v, [[0.2, -0.72], [-0.2, -0.82], [-0.6, -0.74], [-0.95, -0.5], [0.0, -0.45], [-0.4, -0.5], [-0.8, -0.25], [0.35, -0.35]], 0.16);
     swallowed(p, v, 0.5);
+    if (grand) veins(p, v);
   });
   feet.push(hindleg(p, v, { at: [-0.7, -0.08], k: 1.05, foot: 'RH', m, fin }));
   feet.push(foreleg(p, v, { at: [0.56, 0.0], k: 1, foot: 'RF', m, fin }));
-  lifted(p, m, () => fishKaijuHead(p, v));
+  lifted(p, m, () => { if (grand) crown(p); fishKaijuHead(p, v); });
   dust(p, v, feet);
   p.c.restore();
 }
@@ -160,5 +154,5 @@ export function drawAmoeba(p, v, form) {
     return monsterFish(p, v, { shape: 'fish', eye: 0.16, tooth: 0.14, fang: 1.6, spikes: 6 + v.sub, spikeLen: 0.3 + v.sub * 0.06, teeth: 5, dots: 4 + v.sub, plates: 0, legs: 2 + (v.sub > 0 ? 2 : 0) });
   }
   if (form === 3) return fishKaiju(p, v);
-  return livingHole(p, v);
+  return fishKaiju(p, v, true);
 }

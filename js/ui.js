@@ -4,6 +4,7 @@ import { CREATURES } from './data/creatures.js';
 import { TIERS } from './data/balance.js';
 import { drawPlayer, chainLength, CHAIN_NODES } from './draw/player.js';
 import { formatSize, sizeParts } from './util.js';
+import { WAR_SPECIES, CONTINENTS } from './data/war.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -26,8 +27,8 @@ export function createUi(store, on, { unlockAll = false } = {}) {
     const go = el('div', { className: 'go' });
     if (slot) {
       const region = REGIONS[slot.region];
-      go.append(el('button', { type: 'button', className: 'main', onclick: () => on.start(id, slot) }, '이어하기',
-        el('small', { textContent: `${region.name} ${formatSize(region.sizes[slot.tier])}` })));
+      const where = slot.war ? `나라 ${CONTINENTS[0].nations[Math.min(slot.war.nation, CONTINENTS[0].nations.length - 1)].name}` : `${region.name} ${formatSize(region.sizes[slot.tier])}`;
+      go.append(el('button', { type: 'button', className: 'main', onclick: () => on.start(id, slot) }, '이어하기', el('small', { textContent: where })));
     }
     if (slot?.reached > 0 || unlockAll) {
       go.append(el('button', { type: 'button', textContent: '지역 고르기', onclick: () => openRegions(id, unlockAll ? REGIONS.length - 1 : slot.reached) }));
@@ -48,14 +49,22 @@ export function createUi(store, on, { unlockAll = false } = {}) {
       startButtons(id, slot)));
     panel.style.setProperty('--hue', s.hue);
     panel.setAttribute('aria-label', s.name);
-    previews.push({ id, canvas, region: REGIONS[slot?.region ?? 0], grow: slot ? 0.6 : 0.3 });
+    previews.push({ id, canvas, region: slot?.war ? { form: 4, sub: 0 } : REGIONS[slot?.region ?? 0], grow: slot ? 0.6 : 0.3 });
     return panel;
   }
 
   function openRegions(id, reached) {
-    $('regionList').replaceChildren(...REGIONS.map((r, i) => el('li', {},
+    const items = REGIONS.map((r, i) => el('li', {},
       el('button', { type: 'button', disabled: i > reached, onclick: () => { $('regions').close(); on.start(id, { region: i }); } },
-        r.name, el('small', { textContent: formatSize(r.sizes[0]) })))));
+        r.name, el('small', { textContent: formatSize(r.sizes[0]) }))));
+    // 도시 다음의 나라: 도시를 끝냈거나 나라까지 간 미생물만
+    const slot = store.slot(id);
+    if (WAR_SPECIES.includes(id)) {
+      const open = unlockAll || slot?.warAt !== undefined || !!slot?.done;
+      items.push(el('li', {}, el('button', { type: 'button', disabled: !open, onclick: () => { $('regions').close(); on.start(id, { war: { nation: slot?.warAt ?? 0 } }); } },
+        '나라', el('small', { textContent: CONTINENTS[0].name }))));
+    }
+    $('regionList').replaceChildren(...items);
     $('regions').style.setProperty('--hue', SPECIES[id].hue);
     $('regions').showModal();
   }
@@ -122,6 +131,7 @@ export function createUi(store, on, { unlockAll = false } = {}) {
         previews = [];
       }, LEAVE_MS);
     },
+    hideHud() { $('hud').hidden = true; },
     startHud(spec) {
       shown = {};
       document.documentElement.style.setProperty('--hue', spec.hue);

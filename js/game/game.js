@@ -8,6 +8,7 @@ import { surfaceY, walkTop, SEWER_UNIT } from './sewer.js';
 import { createEffects } from './effects.js';
 import { fillRegion, updateSpawns, placeOwner } from './spawner.js';
 import { updateEntities, updateShots, distanceTo, HIDDEN_SEC } from './entities.js';
+import { WAR_SPECIES } from '../data/war.js';
 
 /** 하수구 통로 위로 보이는 높이(지형 단위) */
 const SEWER_ROOF = 9;
@@ -185,8 +186,10 @@ export function createGame(start, env) {
 
   function afterSwallow() {
     const next = g.regionIndex + 1;
-    if (next >= REGIONS.length) { g.phase = 'end'; g.phaseT = 0; env.on('end'); return; }
-    g.bigChange = REGIONS[next].form !== g.region.form;
+    // 도시 다음은 나라: 마지막 변신을 하고 전투(war.js)로 넘어간다. 아직 나라가 없는 미생물은 여기서 끝
+    g.toWar = next >= REGIONS.length && WAR_SPECIES.includes(spec.id);
+    if (next >= REGIONS.length && !g.toWar) { g.phase = 'end'; g.phaseT = 0; env.on('end'); return; }
+    g.bigChange = g.toWar || REGIONS[next].form !== g.region.form;
     g.phase = 'cocoon';
     g.phaseT = 0;
     if (g.bigChange) g.sound.cocoon();
@@ -211,7 +214,9 @@ export function createGame(start, env) {
       if (k >= 1) { g.fx.ring(p.x, p.y, p.r, spec.hue, 7); afterSwallow(); }
     } else if (g.phase === 'cocoon') {
       g.shake = g.bigChange ? 0.2 * clamp(g.phaseT / COCOON_SEC, 0, 1) : 0;
-      if (g.phaseT >= (g.bigChange ? COCOON_SEC : GROW_SEC)) enterRegion(g.regionIndex + 1);
+      if (g.phaseT < (g.bigChange ? COCOON_SEC : GROW_SEC)) return;
+      if (g.toWar) { g.phase = 'handoff'; env.on('war'); return; }
+      enterRegion(g.regionIndex + 1);
     } else if (g.phase === 'reveal') {
       if (g.phaseT >= REVEAL_SEC) { g.phase = 'play'; g.phaseT = 0; }
     } else if (g.phase === 'dead' && g.phaseT >= DEATH_SEC) {
