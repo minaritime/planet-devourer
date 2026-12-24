@@ -2,6 +2,7 @@ import { PLAYER_SPEED, TIER_SCALE } from '../data/balance.js';
 import { CLONE_BATCH, CLONE_MAX, CLONE_COST, CLONE_SIZE } from '../data/species.js';
 import { angleDiff, clamp, damp, rand, TAU } from '../util.js';
 import * as blocks from './blocks.js';
+import { steerAround } from './clonePath.js';
 import { walking, walkStep, swimInSewer } from './walk.js';
 import { distanceTo } from './entities.js';
 
@@ -197,12 +198,15 @@ export function updateClones(g, dt, R) {
       to = best ?? { x: p.x + Math.cos(g.time * 1.4 + i * 0.8) * p.r * 2.1, y: p.y + Math.sin(g.time * 1.4 + i * 0.8) * p.r * 2.1 };
     }
     c.target = best?.id ?? null;
-    const dx = to.x - c.x;
-    const dy = to.y - c.y;
-    const d = Math.hypot(dx, dy) || 1;
+    const d = Math.hypot(to.x - c.x, to.y - c.y) || 1;
+    // 뒷골목에서는 건물을 돌아가는 길로 간다(A*)
+    const aim = g.region.top ? steerAround(c, to, size, dt) : to;
+    const ax = aim.x - c.x;
+    const ay = aim.y - c.y;
+    const ad = Math.hypot(ax, ay) || 1;
     const v = Math.min(d * 5, (c.carry ? CLONE_CARRY_SPEED : CLONE_SPEED) * R);
-    c.vx = damp(c.vx, (dx / d) * v, 6, dt);
-    c.vy = damp(c.vy, (dy / d) * v, 6, dt);
+    c.vx = damp(c.vx, (ax / ad) * v, 6, dt);
+    c.vy = damp(c.vy, (ay / ad) * v, 6, dt);
     c.x += c.vx * dt;
     c.y += c.vy * dt;
     if (g.region.top) blocks.pushOut(c, size);

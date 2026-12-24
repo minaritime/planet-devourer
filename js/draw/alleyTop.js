@@ -314,11 +314,12 @@ function bicycle(p, t) {
   for (const k of [-1, 1]) p.fill(box(0.42, k * 0.46 - 0.05, 0.16, 0.1, 0.04), gray(p, 15));
   basket(p);
   for (const k of [-1, 1]) {
-    p.line((c) => { c.moveTo(-0.15, k * 0.48); c.lineTo(0.48, k * 0.45); }, { color: p.pal.light(200), w: 0.13, glow: 0.04 });
-    p.body(circle(0.5, k * 0.44, 0.07), { x: 0.5, y: k * 0.44, r: 0.07, h: SKIN, w: 0.02 });
+    p.line((c) => { c.moveTo(-0.12, k * 0.3); c.lineTo(0.48, k * 0.42); }, { color: p.pal.light(200), w: 0.09, glow: 0.04 });
+    p.body(circle(0.5, k * 0.43, 0.055), { x: 0.5, y: k * 0.43, r: 0.055, h: SKIN, w: 0.02 });
   }
-  p.body(oval(-0.2, 0, 0.3, 0.5, 0), { x: -0.2, r: 0.5, h: 200 });
-  helmet(p, 0.05, 0.25, p.pal.light(150));
+  // 1 = 0.71 m. 어깨 0.45 m, 헬멧 0.27 m(걷는 사람과 같은 실제 크기, 12/24)
+  p.body(oval(-0.18, 0, 0.2, 0.32, 0), { x: -0.18, r: 0.32, h: 200 });
+  helmet(p, -0.02, 0.19, p.pal.light(150));
   p.dot(-1.12, 0, 0.05, TAIL, 0.3);
 }
 
@@ -357,12 +358,13 @@ function moto(p, t) {
   p.c.translate(0, jitter);
   for (const k of [-1, 1]) {
     p.body(oval(0.22, k * 0.24, 0.24, 0.1), { x: 0.22, y: k * 0.24, r: 0.25, h: 230, w: 0.03 });
-    p.line((c) => { c.moveTo(-0.15, k * 0.44); c.lineTo(0.5, k * 0.47); }, { color: gray(p, 30), w: 0.13, glow: 0.04 });
-    p.body(circle(0.52, k * 0.47, 0.07), { x: 0.52, y: k * 0.47, r: 0.07, h: 230, w: 0.02 });
+    p.line((c) => { c.moveTo(-0.12, k * 0.28); c.lineTo(0.5, k * 0.45); }, { color: gray(p, 30), w: 0.09, glow: 0.04 });
+    p.body(circle(0.52, k * 0.46, 0.055), { x: 0.52, y: k * 0.46, r: 0.055, h: 230, w: 0.02 });
   }
-  paint(p, oval(-0.22, 0, 0.3, 0.48), [gray(p, 40), gray(p, 18), gray(p, 6)], { x: -0.22, r: 0.5, w: 0.04 });
-  p.line((c) => { c.moveTo(-0.42, -0.3); c.lineTo(-0.42, 0.3); }, { color: `hsl(60 100% 60% / ${DIM[p.mode]})`, w: 0.05, glow: 0.15 });
-  helmet(p, 0.02, 0.27, p.pal.light(p.hue), true);
+  // 1 = 0.76 m. 어깨 0.45 m, 헬멧 0.3 m
+  paint(p, oval(-0.2, 0, 0.2, 0.3), [gray(p, 40), gray(p, 18), gray(p, 6)], { x: -0.2, r: 0.3, w: 0.04 });
+  p.line((c) => { c.moveTo(-0.34, -0.19); c.lineTo(-0.34, 0.19); }, { color: `hsl(60 100% 60% / ${DIM[p.mode]})`, w: 0.04, glow: 0.15 });
+  helmet(p, -0.02, 0.2, p.pal.light(p.hue), true);
   p.c.restore();
   deliveryBox(p);
 }
@@ -405,12 +407,13 @@ function cardboard(p) {
 function puller(p, s) {
   feet(p, s * 0.6, { y: 0.18, reach: 0.25 });
   for (const k of [-1, 1]) {
-    p.line((c) => { c.moveTo(0.78, k * 0.4); c.lineTo(1.12, k * 0.32); }, { color: p.pal.light(100), w: 0.13, glow: 0.04 });
-    p.body(circle(1.15, k * 0.32, 0.07), { x: 1.15, y: k * 0.32, r: 0.07, h: SKIN, w: 0.02 });
+    p.line((c) => { c.moveTo(0.8, k * 0.32); c.lineTo(1.12, k * 0.32); }, { color: p.pal.light(100), w: 0.11, glow: 0.04 });
+    p.body(circle(1.15, k * 0.32, 0.06), { x: 1.15, y: k * 0.32, r: 0.06, h: SKIN, w: 0.02 });
   }
-  p.body(oval(0.82, 0, 0.26, 0.46), { x: 0.82, r: 0.45, h: 100 });
-  p.body(circle(0.92, 0, 0.26), { x: 0.92, r: 0.26, h: 45, w: 0.03 });
-  p.body(circle(0.92, 0, 0.17), { x: 0.92, r: 0.17, h: 45, w: 0.02 });
+  // 1 = 0.62 m. 어깨 0.45 m, 챙 모자 0.3 m
+  p.body(oval(0.84, 0, 0.21, 0.36), { x: 0.84, r: 0.36, h: 100 });
+  p.body(circle(0.92, 0, 0.24), { x: 0.92, r: 0.24, h: 45, w: 0.03 });
+  p.body(circle(0.92, 0, 0.14), { x: 0.92, r: 0.14, h: 45, w: 0.02 });
 }
 
 /* ───────────── 골목에 놓인 물건 ───────────── */

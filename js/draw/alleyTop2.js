@@ -218,8 +218,9 @@ export const alleyTopArt2 = {
       g.addColorStop(0, `hsl(38 100% 62% / ${glow})`); g.addColorStop(1, 'hsl(38 100% 55% / 0)');
       p.fill(circle(0, 0.2, 2), g);
     }
-    p.body(circle(0.25, 1.32, 0.27), { x: 0.25, y: 1.32, r: 0.27, h: 210, w: 0.03, glow: 0 });
-    p.fill(circle(0.25, 1.32, 0.17), whiteCol(p, 70));
+    // 손님: 1 = 1.09 m 라서 어깨 0.45 m, 머리 0.18 m(걷는 사람과 같은 실제 크기, 12/24)
+    p.body(oval(0.25, 1.3, 0.13, 0.21), { x: 0.25, y: 1.3, r: 0.21, h: 210, w: 0.03, glow: 0 });
+    p.fill(circle(0.27, 1.3, 0.085), whiteCol(p, 70));
     [[-0.2, 1.2, 355], [0.7, 1.18, 355], [0.25, 1.75, 215], [-0.1, 1.68, 355]].forEach(([x, y, h]) => p.fill(rect(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 0.04), p.pal.accent(h, 52)));
     p.body(circle(-1.58, -0.62, 0.17), { x: -1.58, y: -0.62, r: 0.17, h: 210, w: 0.03, glow: 0 });
     p.dot(-1.58, -0.62, 0.05, whiteCol(p, 80), 0);

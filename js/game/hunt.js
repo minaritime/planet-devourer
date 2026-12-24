@@ -49,7 +49,8 @@ function choose(g, e, R, playerOk) {
   };
   if (playerOk && g.player.r >= e.r * minPrey(e)) consider('player', g.player);
   for (const o of g.ents) if (isPrey(e, o)) consider('ent', o);
-  if (R * CLONE_R >= e.r * minPrey(e)) for (const c of g.clones) if (!c.dead) consider('clone', c);
+  // 분체는 본체가 못 먹는(더 큰) 사냥꾼만 노린다. 본체의 먹이가 분체를 먹으면 안 된다(사용자 결정 12/24)
+  if (!g.canEat(e) && R * CLONE_R >= e.r * minPrey(e)) for (const c of g.clones) if (!c.dead) consider('clone', c);
   return best;
 }
 
