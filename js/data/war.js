@@ -29,10 +29,10 @@ export const KAIJU = {
   heal: 0.4,
   /** 몸 가운데 높이(몸 반지름 배, + 아래). 배가 물에 잠기고 다리는 물속 */
   stand: 0.02,
-  /** 입 자리(몸 반지름 배, 얼굴 쪽이 +x) */
-  mouth: [1.9, -0.02],
-  /** 맞는 자리: 몸 가운데에서 얼굴 쪽으로 cx 만큼 옮긴 타원 */
-  hit: { cx: -0.2, cy: -0.3, rx: 2.3, ry: 0.85 },
+  /** 입 자리(몸 반지름 배, 얼굴 쪽이 +x). 두 발로 선 몸이라 머리가 높다(draw/titan.js) */
+  mouth: [1.85, -2.4],
+  /** 맞는 자리: 몸 가운데에서 얼굴 쪽으로 cx 만큼 옮긴 타원(물 위의 몸통과 머리, 꼬리와 다리는 물속) */
+  hit: { cx: 0.25, cy: -1.5, rx: 1.3, ry: 1.65 },
   hurtSafe: 0.5,
 };
 
@@ -45,7 +45,7 @@ export const SPIT = {
   water: { dmg: 1, radius: 80, cool: 0.5, r: 18 },
 };
 /** 잠수: 물속으로 몸을 낮춰 모든 공격을 피한다 */
-export const DIVE = { sec: 1.1, cool: 4, depth: 1.7, sink: 9 };
+export const DIVE = { sec: 1.1, cool: 4, depth: 3.3, sink: 9 };
 /** 해일: 분노가 가득 차면 얼굴 쪽으로 큰 물결을 보낸다 */
 export const WAVE = { rage: 100, speed: 1400, dmg: 9, reach: 2900, height: 1.5 };
 /** 부순 국력 1마다 차는 분노 */

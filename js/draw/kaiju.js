@@ -98,7 +98,7 @@ export function dust(p, v, xs) {
 }
 
 /** a 에서 b 로 굵기가 wa 에서 wb 로 바뀌는 둥근 마디 윤곽 */
-function capsule(a, b, wa, wb) {
+export function capsule(a, b, wa, wb) {
   const L = hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const tx = (b[0] - a[0]) / L;
   const ty = (b[1] - a[1]) / L;
@@ -109,7 +109,7 @@ function capsule(a, b, wa, wb) {
 }
 
 /** 다리 마디 하나. far 면 몸 건너편이라 어둡게 */
-function part(p, v, pts, far, r) {
+export function part(p, v, pts, far, r) {
   const x = pts.reduce((s, q) => s + q[0], 0) / pts.length;
   const y = pts.reduce((s, q) => s + q[1], 0) / pts.length;
   const path = (c) => blobPath(c, pts);
@@ -118,7 +118,7 @@ function part(p, v, pts, far, r) {
 }
 
 /** 땅을 짚는 넓은 발과 갈고리 발톱 */
-function foot(p, v, [ax, ay], fx, fy, k, far) {
+export function foot(p, v, [ax, ay], fx, fy, k, far) {
   part(p, v, [[ax - 0.13 * k, ay - 0.05 * k], [ax + 0.12 * k, ay - 0.07 * k], [fx + 0.34 * k, fy - 0.07 * k], [fx + 0.36 * k, fy], [fx - 0.22 * k, fy], [fx - 0.22 * k, fy - 0.08 * k]], far, 0.3 * k);
   for (const d of [0.08, 0.24, 0.4]) {
     const x = fx + d * k;
@@ -128,7 +128,7 @@ function foot(p, v, [ax, ay], fx, fy, k, far) {
 }
 
 /** 지느러미 다리: 마디 뒤쪽에 지느러미 살이 붙는다(물고기 괴수) */
-function finFringe(p, v, a, b, k, hue, phase) {
+export function finFringe(p, v, a, b, k, hue, phase) {
   const fl = sin(v.t * 3 + phase) * 0.04;
   const pts = [a, b, [b[0] - 0.3 * k, b[1] + 0.05 + fl], [(a[0] + b[0]) / 2 - 0.38 * k, (a[1] + b[1]) / 2 + fl], [a[0] - 0.22 * k, a[1] + 0.05]];
   p.body((c) => { pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); }, { x: a[0] - 0.2, y: (a[1] + b[1]) / 2, r: 0.5 * k, h: hue, w: 0.03 });

@@ -98,7 +98,7 @@ function kaiju(c, g) {
   c.translate(k.x, k.y);
   c.globalCompositeOperation = 'lighter';
   c.globalAlpha = 0.22 + 0.06 * Math.sin(g.time * 2);
-  c.drawImage(glow(g.spec.hue), -R * 4, -R * 3.2, R * 8, R * 6);
+  c.drawImage(glow(g.spec.hue), -R * 4, -R * 4.6, R * 8, R * 6);
   c.globalCompositeOperation = 'source-over';
   c.globalAlpha = 1;
   c.scale(R, R);

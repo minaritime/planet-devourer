@@ -3,6 +3,7 @@ import { blobPath, ribbon, circle, hsl } from './pen.js';
 import { monsterFish, monsterEye, FOOT_Y } from './monsterFish.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 import { bodyMotion, stance, lifted, groundShadow, dust, foreleg, hindleg, sailFin, armorScales, backPlates, alongSpine, horn } from './kaiju.js';
+import { drawTitan } from './titan.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -154,5 +155,5 @@ export function drawAmoeba(p, v, form) {
     return monsterFish(p, v, { shape: 'fish', eye: 0.16, tooth: 0.14, fang: 1.6, spikes: 6 + v.sub, spikeLen: 0.3 + v.sub * 0.06, teeth: 5, dots: 4 + v.sub, plates: 0, legs: 2 + (v.sub > 0 ? 2 : 0) });
   }
   if (form === 3) return fishKaiju(p, v);
-  return fishKaiju(p, v, true);
+  return drawTitan(p, v);
 }

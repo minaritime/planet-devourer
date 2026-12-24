@@ -17,7 +17,7 @@ const FALL_SEC = 3.2;
 const SHIFT_SEC = 1.8;
 const DEAD_SEC = 2.6;
 /** 솟아오르기 전 물속 깊이(몸 반지름 배) */
-const RISE_DEPTH = 2.6;
+const RISE_DEPTH = 4.2;
 
 /**
  * @param {{ species: string, war?: { nation: number }, stats?: object }} start
