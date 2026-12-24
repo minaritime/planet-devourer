@@ -18,6 +18,8 @@ const LARGE_ON_SCREEN = 60;
 const DROP_SLOPE = 1.4;
 /** 극초음속 미사일의 조준선이 보이기 시작하는 때(경고가 끝나기 몇 초 전) */
 const AIM_LINE_SEC = 0.8;
+/** 부서진 건물이 쓰러지는 각도(라디안) */
+const TOPPLE = 0.55;
 
 /** 바닥 높이: 괴수 발이 딛는 해안 비탈과 뭍, 비탈 아래 깊은 바다로는 꺼진다 */
 function floorAt(x) {
@@ -79,22 +81,29 @@ function drawSprite(c, g, type, x, y, r, { dir = 1, phase = 0, mode = 'danger', 
   c.restore();
 }
 
+/** 건물: 부서지면 밑동을 축으로 괴수 반대쪽으로 기울며 땅속으로 무너져 내린다 */
 function towers(c, g) {
   for (const t of g.towers) {
     const d = CREATURES[t.type];
     const r = BUILDING.r * t.s;
-    const sink = t.fall * (t.base - t.top) * 0.8;
-    const y = t.base - d.sit * r + sink;
+    const k = t.fall * t.fall;
+    const sink = k * (t.base - t.top) * 0.7;
+    const y = -d.sit * r + sink;
     c.save();
     c.beginPath();
-    c.rect(t.x - r * 3, -ARENA.sky * 2, r * 6, t.base + ARENA.sky * 2);
+    c.rect(t.x - r * 8, -ARENA.sky * 2, r * 16, t.base + ARENA.sky * 2);
     c.clip();
+    c.translate(t.x + (t.dead ? Math.sin(g.time * 40) * 4 * (1 - t.fall) : 0), t.base);
+    c.rotate((t.away ?? 1) * TOPPLE * smoothFall(t.fall));
     // 등장 때 도시 불빛이 깜빡인다
     const flicker = g.phase === 'intro' && Math.sin(g.time * 23 + t.x) > 0.6 ? 0.55 : 1;
-    drawSprite(c, g, t.type, t.x + (t.dead ? Math.sin(g.time * 40) * 4 : 0), y, r, { mode: t.hitT > 0 ? 'food' : 'locked', alpha: (1 - t.fall * 0.6) * flicker, rot: t.fall * 0.08 });
+    drawSprite(c, g, t.type, 0, y, r, { mode: t.hitT > 0 ? 'food' : 'locked', alpha: (1 - t.fall * 0.6) * flicker });
     c.restore();
   }
 }
+
+/** 처음엔 버티다 점점 빨리 넘어간다 */
+const smoothFall = (f) => f * f * (3 - 2 * f);
 
 function units(c, g, where) {
   for (const u of g.units) {
@@ -120,7 +129,7 @@ function kaiju(c, g) {
   c.globalAlpha = 1;
   c.scale(R, R);
   drawPlayer(c, g.spec.id, 4, {
-    t: g.time, ang: k.face > 0 ? 0 : Math.PI, speed: Math.min(0.6, Math.abs(k.vx) / KAIJU.walk * 0.6), mouth: k.mouth, act: k.act, headA: k.headA, grow: 1,
+    t: g.time, ang: k.face > 0 ? 0 : Math.PI, speed: Math.min(0.6, Math.abs(k.vx) / KAIJU.walk * 0.6), mouth: k.mouth, act: k.act, headA: k.headA, tilt: k.tilt, swipe: k.swipe, grow: 1,
     gait: k.gait, vy: 0, alt: 0, land: 0, air: 0,
   });
   c.restore();

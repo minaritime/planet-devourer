@@ -21,12 +21,12 @@ export const TITAN = {
 
 const turn = ([x, y], [cx, cy], a) => [cx + (x - cx) * cos(a) - (y - cy) * sin(a), cy + (x - cx) * sin(a) + (y - cy) * cos(a)];
 
-/** 머리에 붙은 점 pt 가 고개 각도 headA 와 상체 숙임을 거친 뒤의 자리 */
-export function headPoint(pt, headA) {
-  return turn(turn(pt, TITAN.neck, headA), TITAN.hip, TITAN.lean);
+/** 머리에 붙은 점 pt 가 고개 각도 headA 와 상체 숙임(기본 숙임 + tilt)을 거친 뒤의 자리 */
+export function headPoint(pt, headA, tilt = 0) {
+  return turn(turn(pt, TITAN.neck, headA), TITAN.hip, TITAN.lean + tilt);
 }
 
 /** 고개 축에서 (dx, dy) 쪽을 보려면 돌려야 하는 각도(dx 는 얼굴 쪽이 +) */
-export function headAngleToward(dx, dy) {
-  return max(TITAN.headUp, min(TITAN.headDown, atan2(dy, dx) - TITAN.snout - TITAN.lean));
+export function headAngleToward(dx, dy, tilt = 0) {
+  return max(TITAN.headUp, min(TITAN.headDown, atan2(dy, dx) - TITAN.snout - TITAN.lean - tilt));
 }

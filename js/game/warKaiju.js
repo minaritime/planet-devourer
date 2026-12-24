@@ -12,9 +12,17 @@ import { TITAN, headPoint, headAngleToward } from '../data/titanShape.js';
 /** 겨누는 쪽으로 얼굴을 돌리는 여유(몸 반지름 배) */
 const TURN_GAP = 0.6;
 const GAIT_PER_PX = 1 / 520;
+/** 상체를 더 숙이거나(+) 젖히는(−) 각도: 흡입할 때, 뱉는 순간, 맞았을 때, 포효할 때 */
+const TILT = { suck: 0.1, spit: 0.14, flinch: -0.2, roar: -0.12, rate: 9 };
+/** 맞은 움찔, 내리치기가 사라지는 빠르기(초당) */
+const FLINCH_FADE = 3.5;
+const SWIPE_FADE = 2.4;
+/** 발을 디딜 때 흙먼지와 물보라가 이는 빠르기(초당 px 넘게 걸을 때), 땅울림 */
+const STEP_MIN_SPEED = 60;
+const STEP_SHAKE = 0.1;
 
 export function createKaiju(hp) {
-  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, roar: 0, headA: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
+  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, roar: 0, tilt: 0, flinch: 0, swipe: 0, headA: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
 }
 
 /** 지금 자리에서 숨을 수 있는지: 바다에서는 잠수, 뭍에서는 땅에 숨는 미생물만 */
@@ -78,11 +86,30 @@ function suck(g, dt, onSwallow) {
   }
 }
 
+/** 발을 디딜 때: 뭍에서는 흙먼지와 땅울림, 물에서는 물보라 */
+function footfall(g) {
+  const k = g.k;
+  const x = k.x + k.face * KAIJU.r * 0.1;
+  const land = shoreAt(x);
+  if (land < 0.2) return;
+  g.splash(x, KAIJU.r * 0.35 * land);
+  if (land > 0.8) g.shake = Math.min(1, g.shake + STEP_SHAKE);
+}
+
+/** 상체 숙임: 흡입하면 앞으로, 뱉는 순간 내지르고, 맞으면 움찔 젖히고, 포효하면 젖힌다 */
+function pose(k, dt) {
+  k.flinch = Math.max(0, k.flinch - dt * FLINCH_FADE);
+  k.swipe = Math.max(0, k.swipe - dt * SWIPE_FADE);
+  const want = (k.sucking ? TILT.suck : 0) + k.act * TILT.spit + k.flinch * TILT.flinch + k.roar * TILT.roar;
+  k.tilt = k.flinch > 0.6 ? want : damp(k.tilt, want, TILT.rate, dt);
+}
+
 /** 한 프레임의 괴수 조작. 놀이 중이 아니면 움직이지 않고 누른 것만 비운다 */
 export function updateKaiju(g, dt, input, onSwallow) {
   const k = g.k;
   const R = KAIJU.r;
   const act = { spit: input.take('spit'), dive: input.take('dive'), wave: input.take('wave') };
+  input.take('tap');
   const playing = g.phase === 'play';
   k.safe -= dt;
   k.spitT -= dt;
@@ -95,7 +122,7 @@ export function updateKaiju(g, dt, input, onSwallow) {
   // 고개를 겨눈 쪽으로 들거나 숙여 입이 흡입과 뱉기 방향을 향하게 한다
   const [nx, ny] = headPoint(TITAN.neck, 0);
   // 등장 때 포효(k.roar)하면 고개를 한껏 든다
-  const wantHead = playing ? headAngleToward((k.aim.x - (k.x + k.face * nx * R)) * k.face, k.aim.y - (k.y + ny * R)) : TITAN.headUp * k.roar;
+  const wantHead = playing ? headAngleToward((k.aim.x - (k.x + k.face * nx * R)) * k.face, k.aim.y - (k.y + ny * R), k.tilt) : TITAN.headUp * k.roar;
   k.headA = damp(k.headA, wantHead, TITAN.headTurn, dt);
 
   const wasSucking = k.sucking;
@@ -104,7 +131,9 @@ export function updateKaiju(g, dt, input, onSwallow) {
   const want = playing ? input.axisX() * KAIJU.walk * (k.sucking ? SUCK.slow : 1) * (k.diveT > 0 ? 0.5 : 1) : 0;
   k.vx = damp(k.vx, want, 6, dt);
   k.x = clamp(k.x + k.vx * dt, KAIJU.xMin, KAIJU.xMax);
+  const step = Math.floor(k.gait * 2);
   k.gait = (k.gait + Math.abs(k.vx) * dt * GAIT_PER_PX) % 1;
+  if (Math.floor(k.gait * 2) !== step && Math.abs(k.vx) > STEP_MIN_SPEED) footfall(g);
 
   if (playing && act.dive && k.diveCool <= 0 && canHide(g)) { k.diveT = DIVE.sec; k.diveCool = DIVE.cool; g.splash(k.x, R * 0.8); }
   k.diveK = damp(k.diveK, k.diveT > 0 ? 1 : 0, DIVE.sink, dt);
@@ -122,6 +151,7 @@ export function updateKaiju(g, dt, input, onSwallow) {
     g.sound.wave?.();
   }
   if (k.sucking) suck(g, dt, onSwallow);
+  pose(k, dt);
   k.mouth = damp(k.mouth, k.sucking ? 1 : Math.max(0.12, k.roar), 8, dt);
   k.act = Math.max(0, k.act - dt * 3);
 }

@@ -60,20 +60,20 @@ export const DIVE = { sec: 1.1, cool: 4, depth: 3.3, sink: 9 };
 /** 해일: 분노가 가득 차면 얼굴 쪽으로 큰 물결을 보낸다 */
 export const WAVE = { rage: 100, speed: 1400, dmg: 9, reach: 2900, height: 1.5 };
 /** 부순 국력 1마다 차는 분노 */
-export const RAGE_PER_POWER = 2.4;
+export const RAGE_PER_POWER = 1.8;
 
 /**
  * 군대. r: 크기(세계 단위), hp, power: 부수면 줄어드는 국력, where: air(하늘)·sea(바다)·land(육지),
  * fixed: 처음부터 자리를 지키는 시설, gun: 쏘는 탄(SHOTS)과 간격(초), burst: 한 번에 쏘는 수
  */
 export const UNITS = {
-  jet: { art: 'jet', r: 46, hp: 1, power: 2, where: 'air', speed: 950, gun: { shot: 'missile', every: 2.8 } },
-  gunship: { art: 'gunship', r: 52, hp: 2, power: 3, where: 'air', speed: 260, gun: { shot: 'rocket', every: 2.6, burst: 3 } },
-  destroyer: { art: 'destroyer', r: 110, hp: 6, power: 5, where: 'sea', speed: 140, gun: { shot: 'shell', every: 3.4 } },
-  tank: { art: 'tank', r: 34, hp: 1, power: 1, where: 'land', speed: 90, gun: { shot: 'tankShell', every: 3.2 } },
-  battery: { art: 'battery', r: 100, hp: 6, power: 6, where: 'land', fixed: true, gun: { shot: 'heavy', every: 4.4 } },
-  launcher: { art: 'launcher', r: 105, hp: 5, power: 7, where: 'land', fixed: true, gun: { shot: 'ballistic', every: 9 } },
-  flagship: { art: 'flagship', r: 230, hp: 45, power: 40, where: 'sea', boss: true, speed: 70, gun: { shot: 'shell', every: 1.7, burst: 2 }, gun2: { shot: 'missile', every: 5.5, burst: 3 } },
+  jet: { art: 'jet', r: 46, hp: 1, power: 3, where: 'air', speed: 950, gun: { shot: 'missile', every: 2.8 } },
+  gunship: { art: 'gunship', r: 52, hp: 2, power: 5, where: 'air', speed: 260, gun: { shot: 'rocket', every: 2.6, burst: 3 } },
+  destroyer: { art: 'destroyer', r: 110, hp: 6, power: 8, where: 'sea', speed: 140, gun: { shot: 'shell', every: 3.4 } },
+  tank: { art: 'tank', r: 34, hp: 1, power: 2, where: 'land', speed: 90, gun: { shot: 'tankShell', every: 3.2 } },
+  battery: { art: 'battery', r: 100, hp: 6, power: 9, where: 'land', fixed: true, gun: { shot: 'heavy', every: 4.4 } },
+  launcher: { art: 'launcher', r: 105, hp: 5, power: 10, where: 'land', fixed: true, gun: { shot: 'ballistic', every: 9 } },
+  flagship: { art: 'flagship', r: 230, hp: 45, power: 50, where: 'sea', boss: true, speed: 70, gun: { shot: 'shell', every: 1.7, burst: 2 }, gun2: { shot: 'missile', every: 5.5, burst: 3 } },
 };
 
 /**
@@ -97,7 +97,8 @@ export const GRAVITY = 1100;
 
 /** 해안 도시에 세우는 건물(도시 그림을 다시 쓴다): 부수면 국력이 줄어든다 */
 export const SKYLINE = ['apartment', 'building', 'skyscraper', 'hotel', 'megatower', 'factory', 'txtower'];
-export const BUILDING = { r: 120, hp: 3, power: 2 };
+/** 건물은 국력을 조금만 깎는다(쏘는 군대를 부숴야 많이 깎임, 12/24 사용자 요청) */
+export const BUILDING = { r: 120, hp: 3, power: 0.5 };
 
 /** 미사일(SHOTS 의 raid)이 오는 간격(초)과 종류 비율 */
 const RAID = (every, cruise, hyper, cluster) => ({ every, mix: { cruise, hyper, cluster } });

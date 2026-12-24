@@ -63,11 +63,20 @@ function leg(p, v, hip, u, mv, far) {
 }
 
 /** 팔: 굵은 위팔, 앞으로 내민 손과 갈고리 발톱 셋. 뱉을 때(act) 앞으로 뻗는다 */
+/** 내리치기(v.swipe 1 → 0): 앞발을 치켜들었다가 아래로 내리찍는다. 손목이 움직일 높이 */
+function swipeLift(swipe) {
+  if (!swipe) return 0;
+  const q = 1 - swipe;
+  const env = min(1, swipe * 3);
+  return (q < 0.35 ? -0.6 * sin((PI / 2) * (q / 0.35)) : -0.6 + 1.15 * smooth(min(1, (q - 0.35) / 0.25))) * env;
+}
+
 function arm(p, v, sh, far) {
   const sway = sin(v.t * 1.3 + (far ? 1.1 : 0)) * 0.05;
   const reach = v.act * 0.25;
-  const elbow = [sh[0] + 0.3 + reach * 0.4, sh[1] + 0.42 + sway];
-  const wrist = [elbow[0] + 0.45 + reach, elbow[1] - 0.05 - reach * 0.5 + sway];
+  const lift = swipeLift(v.swipe ?? 0) * (far ? 0.6 : 1);
+  const elbow = [sh[0] + 0.3 + reach * 0.4 - lift * 0.15, sh[1] + 0.42 + sway + lift * 0.45];
+  const wrist = [elbow[0] + 0.45 + reach - lift * 0.1, elbow[1] - 0.05 - reach * 0.5 + sway + lift * 0.6];
   part(p, v, capsule(elbow, wrist, 0.2, 0.15), far, 0.3);
   part(p, v, capsule(sh, elbow, 0.3, 0.2), far, 0.4);
   const claw = far ? 'hsl(40 20% 58%)' : 'hsl(40 40% 86%)';
@@ -124,7 +133,8 @@ function tailPoints(v) {
 
 /** 몸통과 목(한 덩어리), 가슴과 배의 띠 비늘, 갑옷 비늘, 빛줄기, 목의 아가미 */
 function torso(p, v) {
-  const outline = [...FRONT.slice().reverse(), [-0.25, 0.02], [-0.8, -0.25], ...BACK.slice().reverse(), [0.3, -3.02], [0.72, -2.72]];
+  // 목덜미 → 가슴과 배(위에서 아래) → 엉덩이 밑 → 등줄기(아래에서 위). 한 바퀴로 이어야 몸통이 한 덩어리가 된다
+  const outline = [[0.3, -3.02], [0.72, -2.72], ...FRONT, [-0.25, 0.02], [-0.8, -0.25], ...BACK.slice().reverse()];
   p.body((c) => blobPath(c, outline), { x: 0.25, y: -1.6, r: 1.9, w: 0.07 });
   // 배 띠 비늘: 앞 윤곽을 따라 안쪽으로
   const inner = FRONT.map(([x, y]) => [x - 0.4, y + 0.04]);
@@ -193,7 +203,8 @@ export function drawTitan(p, v) {
   const mv = moveAmount(v.speed);
   // 발을 디딜 때마다(한 주기에 두 번) 몸이 무겁게 내려앉는다
   const bob = STEP.sink * (1 - cos(4 * PI * ph)) * 0.5 * mv;
-  const lean = sin(2 * PI * ph) * 0.015 * mv;
+  // 걸음의 흔들림에 흡입, 뱉기, 맞음, 포효로 숙이고 젖히는 만큼(v.tilt, 게임이 정함)을 더한다
+  const lean = sin(2 * PI * ph) * 0.015 * mv + (v.tilt ?? 0);
   p.c.save();
   p.c.scale(v.face, 1);
   groundShadow(p, -0.6, 3.2, 0);

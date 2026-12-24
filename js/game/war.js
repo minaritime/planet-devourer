@@ -25,6 +25,7 @@ const INTRO = { glow: 1.5, spines: 3.0, body: 4.5, end: 6.6 };
 /** 가시만 수면 위로 나올 때의 깊이(몸 반지름 배), 등장을 시작하는 자리 */
 const SPINE_DEPTH = 3.05;
 const INTRO_FROM = -620;
+const INTRO_TAP_AFTER = 0.3;
 /** 화면이 괴수 얼굴 쪽으로 앞서 보는 거리(몸 반지름 배)와 따라가는 빠르기 */
 const CAM_LEAD = 1.6;
 const CAM_FOLLOW = 2.2;
@@ -101,7 +102,12 @@ export function createWar(start, env) {
       g.nation.power = Math.max(0, g.nation.power - BUILDING.power);
       gainRage(BUILDING.power);
     }
-    for (let i = 0; i < 6; i++) g.fx.mote(t.x + (Math.random() - 0.5) * BUILDING.r, t.base - Math.random() * (t.base - t.top), (Math.random() - 0.5) * 120, -Math.random() * 90, 40, 30, 0.6);
+    const away = t.away ?? (Math.random() < 0.5 ? -1 : 1);
+    t.away = away;
+    // 부서진 조각은 쓰러지는 쪽으로, 밑동에서는 먼지 구름
+    for (let i = 0; i < 14; i++) g.fx.mote(t.x + (Math.random() - 0.5) * BUILDING.r, t.base - Math.random() * (t.base - t.top), away * rand(40, 260), -rand(0, 200), rand(16, 40), 30, 0.6);
+    for (let i = 0; i < 8; i++) g.fx.mote(t.x + rand(-1, 1) * BUILDING.r, t.base, rand(-160, 160), -rand(20, 90), rand(40, 80), 28, 0.9);
+    g.shake = Math.min(1, g.shake + 0.2);
   }
 
   /** 군대(u)나 건물(t)에 피해 */
@@ -119,7 +125,13 @@ export function createWar(start, env) {
     if (g.phase !== 'play' || k.under) return;
     const cx = k.x + k.face * KAIJU.hit.cx * KAIJU.r;
     const reach = KAIJU.crush * KAIJU.r;
-    for (const t of g.towers) if (!t.dead && Math.abs(t.x - cx) < reach + BUILDING.r * 0.5 * t.s) damage(t, t.hp);
+    for (const t of g.towers) {
+      if (t.dead || Math.abs(t.x - cx) >= reach + BUILDING.r * 0.5 * t.s) continue;
+      // 앞발로 내리쳐 괴수 반대쪽으로 쓰러뜨린다
+      t.away = t.x >= k.x ? 1 : -1;
+      if (k.swipe < 0.3) k.swipe = 1;
+      damage(t, t.hp);
+    }
     for (const u of g.units) {
       if (u.dead) continue;
       const touch = u.def.where === 'air' ? touchesKaiju(k, u.x, u.y, u.def.r * 0.5) : Math.abs(u.x - cx) < reach + u.def.r * 0.6;
@@ -145,6 +157,7 @@ export function createWar(start, env) {
     if (g.phase !== 'play' || k.safe > 0 || k.under) return;
     k.hp -= dmg;
     k.safe = KAIJU.hurtSafe;
+    k.flinch = Math.min(1, 0.6 + dmg * 0.15);
     g.shake = Math.min(1, g.shake + 0.3 + dmg * 0.1);
     g.sound.hurt?.();
     env.on('hurt', { hp: k.hp });
@@ -185,7 +198,9 @@ export function createWar(start, env) {
     const k = g.k;
     const R = KAIJU.r;
     const t = g.phaseT;
-    if (input.holding() || input.take('spit')) { endIntro(); return; }
+    // 클릭하면 넘어간다(들어오기 전 다른 지역에서 누른 것은 처음 잠깐 무시)
+    const tap = input.take('tap') || input.take('spit');
+    if (t > INTRO_TAP_AFTER && (tap || input.holding())) { endIntro(); return; }
     if (t < INTRO.glow) {
       k.rise = RISE_DEPTH;
       g.shake = Math.max(g.shake, 0.12);

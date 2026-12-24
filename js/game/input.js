@@ -21,7 +21,7 @@ export function createInput(canvas, handlers) {
     pointer = { x: e.clientX, y: e.clientY };
     useKeys = false;
     // 마우스 왼쪽은 능력, 오른쪽은 점프. 손가락은 내 몸보다 위를 누르면 점프
-    if (e.pointerType === 'mouse' && e.button === 0) { mouseHeld = true; handlers.ability(); }
+    if (e.pointerType === 'mouse' && e.button === 0) { mouseHeld = true; queued.add('tap'); handlers.ability(); }
     if (e.pointerType === 'mouse' && e.button === 2) { jumpQueued = true; queued.add('spit'); }
     if (e.pointerType !== 'mouse') touchJump = { x: e.clientX, y: e.clientY };
   });

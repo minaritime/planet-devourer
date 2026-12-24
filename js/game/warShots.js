@@ -28,7 +28,7 @@ export function touchesKaiju(k, x, y, r = 0) {
 
 /** 입 자리: 고개를 든 만큼 따라간다(data/titanShape.js) */
 export function mouthOf(k) {
-  const [x, y] = headPoint(TITAN.mouth, k.headA ?? 0);
+  const [x, y] = headPoint(TITAN.mouth, k.headA ?? 0, k.tilt ?? 0);
   return { x: k.x + k.face * x * KAIJU.r, y: k.y + y * KAIJU.r };
 }
 
