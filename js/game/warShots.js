@@ -2,8 +2,9 @@
  * 나라: 연합군의 탄(미사일, 로켓, 포탄, 탄도 미사일)과 괴수가 뱉은 탄, 폭발과 해일.
  * 연합군 탄은 괴수의 몸(타원)에 닿으면 체력을 깎고, 흡입에 걸리면 입으로 끌려가 응축탄이 된다.
  */
-import { ARENA, KAIJU, SHOTS, GRAVITY, SPIT, WAVE, BUILDING } from '../data/war.js';
-import { rand, clamp } from '../util.js';
+import { ARENA, KAIJU, SHOTS, GRAVITY, SPIT, WAVE, BUILDING, SHORE } from '../data/war.js';
+import { rand, clamp, lerp, smooth } from '../util.js';
+import { raidStep } from './warRaids.js';
 import { TITAN, headPoint } from '../data/titanShape.js';
 
 /** 탄도 미사일이 화면 위로 사라지는 높이 */
@@ -33,6 +34,15 @@ export function mouthOf(k) {
 
 /** 그 자리 땅(또는 수면)의 높이 */
 export const groundAt = (x) => (x < ARENA.coast - 60 ? 0 : x > ARENA.coast + 60 ? -ARENA.land : -ARENA.land * ((x - ARENA.coast + 60) / 120));
+
+/** 해안 비탈을 얼마나 올라왔는지(0 깊은 바다, 1 뭍) */
+export const shoreAt = (x) => smooth((x - (ARENA.coast - SHORE.from)) / (SHORE.from + SHORE.to));
+
+/** 괴수 몸 가운데의 높이: 바다에서는 배가 잠기고, 비탈을 오르면 뭍에서 발이 땅을 딛는다 */
+export const standY = (x) => lerp(KAIJU.stand * KAIJU.r, -ARENA.land - KAIJU.feet * KAIJU.r, shoreAt(x));
+
+/** 화면 가운데에서 가장자리까지(세계 단위) */
+export const viewHalf = (g) => ({ w: g.view.w / 2 / g.cam.zoom, h: g.view.h / 2 / g.cam.zoom });
 
 /** 연합군이 괴수를 향해 쏜다. 겨누는 자리는 몸 안에서 조금씩 흩어진다 */
 export function fire(g, u, kind) {
@@ -88,10 +98,12 @@ function ballistic(g, s, dt) {
 /** 연합군 탄 움직이기. 맞으면 hurt, 떨어지면 물보라 */
 export function updateShots(g, dt) {
   const k = g.k;
+  const born = [];
   for (const s of g.shots) {
     s.age += dt;
     if (s.pullT > 0) { s.pullT -= dt; continue; }
     if (s.def.fall) ballistic(g, s, dt);
+    if (s.def.raid && raidStep(g, s, born)) continue;
     if (s.def.arc) s.vy += GRAVITY * dt;
     if (s.def.homing) {
       const b = kaijuBody(k);
@@ -123,7 +135,7 @@ export function updateShots(g, dt) {
       splash(g, s.x, s.def.r * 3);
     }
   }
-  g.shots = g.shots.filter((s) => !s.gone);
+  g.shots = [...g.shots.filter((s) => !s.gone), ...born];
 }
 
 /** 물보라(바다) 또는 흙먼지(육지) */

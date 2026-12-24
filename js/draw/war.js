@@ -1,19 +1,30 @@
 /**
- * 나라 지역 그리기. 화면은 고정이고(war.js fitCamera) 바다 수면 y = 0.
+ * 나라 지역 그리기. 화면은 가로로 괴수를 따라가고(war.js updateCamera) 바다 수면 y = 0.
  * 차례: 하늘 → 먼 육지 → 해안 도시와 시설 → 바닷속 → 괴수와 배 → 바닷물 앞면 → 하늘의 군대와 탄 → 빛 → 화면 정보.
  */
-import { ARENA, KAIJU, BUILDING, SUCK, WAVE } from '../data/war.js';
+import { ARENA, KAIJU, BUILDING, SUCK, WAVE, SHORE } from '../data/war.js';
 import { CREATURES } from '../data/creatures.js';
 import { sprite } from './sprites.js';
 import { hsl } from './pen.js';
 import { drawPlayer } from './player.js';
 import { glow, drawParticles } from './render.js';
-import { mouthOf } from '../game/warShots.js';
+import { mouthOf, standY, shoreAt, kaijuBody } from '../game/warShots.js';
 import { drawWarHud } from './warHud.js';
 import { clamp, rand } from '../util.js';
 
 const TAU = Math.PI * 2;
 const LARGE_ON_SCREEN = 60;
+/** 깊은 바다 쪽 바닥이 비탈 아래로 꺼지는 기울기 */
+const DROP_SLOPE = 1.4;
+/** 극초음속 미사일의 조준선이 보이기 시작하는 때(경고가 끝나기 몇 초 전) */
+const AIM_LINE_SEC = 0.8;
+
+/** 바닥 높이: 괴수 발이 딛는 해안 비탈과 뭍, 비탈 아래 깊은 바다로는 꺼진다 */
+function floorAt(x) {
+  const edge = ARENA.coast - SHORE.from;
+  const y = standY(x) + KAIJU.feet * KAIJU.r;
+  return x < edge ? y + (edge - x) * DROP_SLOPE : y;
+}
 
 function sky(c, g) {
   const { w, h } = g.view;
@@ -41,13 +52,16 @@ function land(c, g) {
   for (let x = ARENA.coast - 300; x <= ARENA.x1 + 900; x += 120) c.lineTo(x, top - 260 - Math.sin(x * 0.004) * 140 - Math.sin(x * 0.011) * 60);
   c.lineTo(ARENA.x1 + 900, 0);
   c.fill();
+  // 해안 비탈(물속)과 뭍
+  const bottom = ARENA.deep + 400;
+  const from = ARENA.coast - SHORE.from - (bottom - floorAt(ARENA.coast - SHORE.from)) / DROP_SLOPE;
   c.fillStyle = '#2a1a1c';
   c.beginPath();
-  c.moveTo(ARENA.coast - 70, 4);
-  c.lineTo(ARENA.coast + 60, top);
+  c.moveTo(from, bottom);
+  for (let x = from; x <= ARENA.coast + SHORE.to; x += 40) c.lineTo(x, floorAt(x));
+  c.lineTo(ARENA.coast + SHORE.to, top);
   c.lineTo(ARENA.x1 + 900, top);
-  c.lineTo(ARENA.x1 + 900, ARENA.deep + 200);
-  c.lineTo(ARENA.coast - 70, ARENA.deep + 200);
+  c.lineTo(ARENA.x1 + 900, bottom);
   c.fill();
   c.fillStyle = 'hsl(30 60% 55% / .5)';
   c.fillRect(ARENA.coast + 60, top - 4, ARENA.x1 + 900, 6);
@@ -75,7 +89,9 @@ function towers(c, g) {
     c.beginPath();
     c.rect(t.x - r * 3, -ARENA.sky * 2, r * 6, t.base + ARENA.sky * 2);
     c.clip();
-    drawSprite(c, g, t.type, t.x + (t.dead ? Math.sin(g.time * 40) * 4 : 0), y, r, { mode: t.hitT > 0 ? 'food' : 'locked', alpha: 1 - t.fall * 0.6, rot: t.fall * 0.08 });
+    // 등장 때 도시 불빛이 깜빡인다
+    const flicker = g.phase === 'intro' && Math.sin(g.time * 23 + t.x) > 0.6 ? 0.55 : 1;
+    drawSprite(c, g, t.type, t.x + (t.dead ? Math.sin(g.time * 40) * 4 : 0), y, r, { mode: t.hitT > 0 ? 'food' : 'locked', alpha: (1 - t.fall * 0.6) * flicker, rot: t.fall * 0.08 });
     c.restore();
   }
 }
@@ -97,8 +113,9 @@ function kaiju(c, g) {
   c.save();
   c.translate(k.x, k.y);
   c.globalCompositeOperation = 'lighter';
-  c.globalAlpha = 0.22 + 0.06 * Math.sin(g.time * 2);
-  c.drawImage(glow(g.spec.hue), -R * 4, -R * 4.6, R * 8, R * 6);
+  c.globalAlpha = Math.min(1, 0.22 + 0.06 * Math.sin(g.time * 2) + k.roar * 0.5);
+  const flare = 1 + k.roar * 0.4;
+  c.drawImage(glow(g.spec.hue), -R * 4 * flare, -R * 4.6 * flare, R * 8 * flare, R * 6 * flare);
   c.globalCompositeOperation = 'source-over';
   c.globalAlpha = 1;
   c.scale(R, R);
@@ -124,9 +141,11 @@ function waterFront(c, g) {
   c.beginPath();
   for (let x = x0; x <= x1; x += 40) c.lineTo(x, Math.sin(x * 0.012 + g.time * 1.8) * 8 + Math.sin(x * 0.031 - g.time * 2.6) * 4);
   c.stroke();
-  // 괴수 둘레의 하얀 물살
+  // 괴수 둘레의 하얀 물살(바다에 있을 때만)
   const k = g.k;
-  c.strokeStyle = 'hsl(190 60% 92% / .5)';
+  const wet = 1 - shoreAt(k.x);
+  if (wet < 0.05) return;
+  c.strokeStyle = `hsl(190 60% 92% / ${0.5 * wet})`;
   c.lineWidth = 6;
   for (let i = 0; i < 5; i++) {
     const w = KAIJU.r * (1.6 + i * 0.35) + Math.sin(g.time * 3 + i) * 20;
@@ -172,6 +191,18 @@ function markers(c, g) {
       c.fillRect(s.mark.x - 18, -ARENA.sky * 2, 36, ARENA.sky * 2);
     }
   }
+  aimLines(c, g);
+}
+
+/** 극초음속 미사일: 쏘기 직전 괴수를 겨누는 가는 선 */
+function aimLines(c, g) {
+  const b = kaijuBody(g.k);
+  for (const s of g.shots) {
+    if (s.kind !== 'hyper' || s.phase !== 'warn' || s.age < s.def.warn - AIM_LINE_SEC) continue;
+    c.strokeStyle = `rgba(255,80,90,${0.35 + 0.35 * Math.sin(g.time * 30)})`;
+    c.lineWidth = 5;
+    c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(b.x, b.y); c.stroke();
+  }
 }
 
 function shots(c, g) {
@@ -180,7 +211,7 @@ function shots(c, g) {
     if (s.phase === 'warn') continue;
     const hue = s.def.hue;
     const a = Math.atan2(s.vy, s.vx);
-    const len = s.def.r * (s.def.fall ? 6 : 3.4);
+    const len = s.def.r * (s.def.trail ?? (s.def.fall ? 6 : 3.4));
     c.strokeStyle = hsl(hue, 100, 72);
     c.lineWidth = s.def.r * 0.9;
     c.lineCap = 'round';
@@ -217,8 +248,8 @@ function waves(c, g) {
 
 /** 솟아오를 때 물속에서 번지는 빛 */
 function riseGlow(c, g) {
-  if (g.phase !== 'rise') return;
-  const k = clamp(g.phaseT / 1.2, 0, 1);
+  if (g.phase !== 'rise' && g.phase !== 'intro') return;
+  const k = g.phase === 'intro' ? clamp(g.phaseT / 1.2, 0, 1) * (1 - clamp((g.phaseT - 4) / 1.5, 0, 1)) : clamp(g.phaseT / 1.2, 0, 1);
   c.globalCompositeOperation = 'lighter';
   c.globalAlpha = 0.5 * k;
   const R = KAIJU.r * (2 + k * 2);

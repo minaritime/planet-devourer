@@ -1,13 +1,49 @@
 /**
  * 나라 지역의 화면 정보(캔버스에 직접 그린다): 왼쪽 위 체력과 대륙 진행, 가운데 위 나라 이름과 국력,
- * 아래 가운데 능력 넷(흡입과 응축탄 수, 뱉기, 잠수 쿨타임, 해일 분노).
+ * 아래 가운데 능력 넷(흡입과 응축탄 수, 뱉기, 잠수 쿨타임, 해일 분노), 화면 밖에서 올 미사일의 가장자리 경고.
  */
 import { KAIJU, SUCK, DIVE, WAVE } from '../data/war.js';
 import { hsl } from './pen.js';
+import { canHide } from '../game/warKaiju.js';
 
 const FONT = '"Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif';
 const SLOT = 72;
 const GAP = 14;
+/** 미사일 경고가 화면 가장자리에서 떨어진 거리(위는 국력 막대, 아래는 능력 칸을 피한다) */
+const WARN_PAD = { side: 34, top: 90, bottom: SLOT + 60 };
+const WARN_SIZE = 22;
+
+/** 화면 밖에서 올 미사일: 들어올 쪽 가장자리에 깜빡이는 붉은 삼각형(쏘기 직전 빨라진다) */
+function raidWarnings(c, g) {
+  const { w, h } = g.view;
+  const { x: cx, y: cy, zoom } = g.cam;
+  for (const s of g.shots) {
+    if (!s.def.raid || s.phase !== 'warn') continue;
+    const sx = (s.x - cx) * zoom + w / 2;
+    const sy = (s.y - cy) * zoom + h / 2;
+    const x = Math.min(w - WARN_PAD.side, Math.max(WARN_PAD.side, sx));
+    const y = Math.min(h - WARN_PAD.bottom, Math.max(WARN_PAD.top, sy));
+    const a = Math.atan2(sy - y, sx - x);
+    const late = s.age > s.def.warn - 0.6;
+    const on = Math.sin(g.time * (late ? 40 : 18)) > -0.2;
+    if (!on) continue;
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    c.fillStyle = hsl(s.def.hue, 100, 60, 0.9);
+    c.strokeStyle = 'rgba(0,0,0,.6)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(WARN_SIZE, 0);
+    c.lineTo(-WARN_SIZE * 0.6, -WARN_SIZE * 0.8);
+    c.lineTo(-WARN_SIZE * 0.6, WARN_SIZE * 0.8);
+    c.closePath();
+    c.stroke();
+    c.fill();
+    c.restore();
+    text(c, '!', x - Math.cos(a) * WARN_SIZE * 0.2, y - Math.sin(a) * WARN_SIZE * 0.2 + 7, 20, 'center');
+  }
+}
 
 function bar(c, x, y, w, h, k, color) {
   c.fillStyle = 'rgba(0,0,0,.55)';
@@ -51,6 +87,9 @@ export function drawWarHud(c, g) {
   const { w, h } = g.view;
   const k = g.k;
   const hue = g.spec.hue;
+  // 등장 연출 동안은 화면 정보를 감춘다
+  if (g.phase === 'intro') return;
+  raidWarnings(c, g);
   // 체력과 대륙 진행
   text(c, `${g.continent.name} ${g.nationIndex + 1}/${g.continent.nations.length}`, 28, 38, 18);
   bar(c, 28, 50, 260, 14, Math.max(0, k.hp) / KAIJU.hp, hsl(hue, 90, 55));
@@ -72,6 +111,6 @@ export function drawWarHud(c, g) {
     }
   });
   slot(c, x0 + SLOT + GAP, y, k.stock > 0 ? '응축탄' : '물줄기', '우클릭', k.spitT <= 0 ? 1 : 0, hue);
-  slot(c, x0 + (SLOT + GAP) * 2, y, '잠수', 'S', 1 - Math.max(0, k.diveCool) / DIVE.cool, 196);
+  slot(c, x0 + (SLOT + GAP) * 2, y, '잠수', 'S', canHide(g) ? 1 - Math.max(0, k.diveCool) / DIVE.cool : 0, 196);
   slot(c, x0 + (SLOT + GAP) * 3, y, '해일', 'E', k.rage / WAVE.rage, 190);
 }

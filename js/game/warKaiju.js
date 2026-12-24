@@ -1,11 +1,12 @@
 /**
  * 나라: 최종 형태 괴수(아메바)의 조작.
  * 걷기(A, D, 방향키), 흡입(좌클릭이나 스페이스를 누르고 있기), 뱉기(우클릭, W, F), 잠수(S, Shift), 해일(E, 분노가 가득 찼을 때).
+ * 해안 비탈을 오르면 뭍을 걷는다. 뭍에서는 잠수를 못 한다(땅에 숨는 미생물만 숨는다, data/war.js WAR_FORMS).
  * 겨누기는 마우스가 가리키는 곳. 마우스를 쓰지 않으면 가장 가까운 탄이나 군대를 겨눈다.
  */
-import { KAIJU, SUCK, DIVE, WAVE } from '../data/war.js';
+import { KAIJU, SUCK, DIVE, WAVE, SHORE, WAR_FORMS } from '../data/war.js';
 import { clamp, damp } from '../util.js';
-import { mouthOf, spit } from './warShots.js';
+import { mouthOf, spit, shoreAt, standY } from './warShots.js';
 import { TITAN, headPoint, headAngleToward } from '../data/titanShape.js';
 
 /** 겨누는 쪽으로 얼굴을 돌리는 여유(몸 반지름 배) */
@@ -13,7 +14,12 @@ const TURN_GAP = 0.6;
 const GAIT_PER_PX = 1 / 520;
 
 export function createKaiju(hp) {
-  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, headA: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
+  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, roar: 0, headA: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
+}
+
+/** 지금 자리에서 숨을 수 있는지: 바다에서는 잠수, 뭍에서는 땅에 숨는 미생물만 */
+export function canHide(g) {
+  return shoreAt(g.k.x) < SHORE.dive || Boolean(WAR_FORMS[g.spec.id]?.burrow);
 }
 
 /** 마우스가 없을 때 겨눌 곳: 가장 가까운 탄, 없으면 가장 가까운 군대 */
@@ -88,7 +94,8 @@ export function updateKaiju(g, dt, input, onSwallow) {
   if (playing && Math.abs(dx) > TURN_GAP * R) k.face = dx > 0 ? 1 : -1;
   // 고개를 겨눈 쪽으로 들거나 숙여 입이 흡입과 뱉기 방향을 향하게 한다
   const [nx, ny] = headPoint(TITAN.neck, 0);
-  const wantHead = playing ? headAngleToward((k.aim.x - (k.x + k.face * nx * R)) * k.face, k.aim.y - (k.y + ny * R)) : 0;
+  // 등장 때 포효(k.roar)하면 고개를 한껏 든다
+  const wantHead = playing ? headAngleToward((k.aim.x - (k.x + k.face * nx * R)) * k.face, k.aim.y - (k.y + ny * R)) : TITAN.headUp * k.roar;
   k.headA = damp(k.headA, wantHead, TITAN.headTurn, dt);
 
   const wasSucking = k.sucking;
@@ -99,10 +106,10 @@ export function updateKaiju(g, dt, input, onSwallow) {
   k.x = clamp(k.x + k.vx * dt, KAIJU.xMin, KAIJU.xMax);
   k.gait = (k.gait + Math.abs(k.vx) * dt * GAIT_PER_PX) % 1;
 
-  if (playing && act.dive && k.diveCool <= 0) { k.diveT = DIVE.sec; k.diveCool = DIVE.cool; g.splash(k.x, R * 0.8); }
+  if (playing && act.dive && k.diveCool <= 0 && canHide(g)) { k.diveT = DIVE.sec; k.diveCool = DIVE.cool; g.splash(k.x, R * 0.8); }
   k.diveK = damp(k.diveK, k.diveT > 0 ? 1 : 0, DIVE.sink, dt);
   k.under = k.diveK > 0.55;
-  k.y = (KAIJU.stand + k.diveK * DIVE.depth + k.rise) * R;
+  k.y = standY(k.x) + (k.diveK * DIVE.depth + k.rise) * R;
 
   if (playing && act.spit && k.spitT <= 0 && !k.under) {
     k.spitT = spit(g, mouthOf(k), k.aim);
@@ -115,6 +122,6 @@ export function updateKaiju(g, dt, input, onSwallow) {
     g.sound.wave?.();
   }
   if (k.sucking) suck(g, dt, onSwallow);
-  k.mouth = damp(k.mouth, k.sucking ? 1 : 0.12, 8, dt);
+  k.mouth = damp(k.mouth, k.sucking ? 1 : Math.max(0.12, k.roar), 8, dt);
   k.act = Math.max(0, k.act - dt * 3);
 }

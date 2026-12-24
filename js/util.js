@@ -5,6 +5,13 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
+/** 비율({ 이름: 무게 })에 따라 하나를 고른다 */
+export function pickWeighted(mix) {
+  const all = Object.entries(mix);
+  let roll = Math.random() * all.reduce((sum, [, w]) => sum + w, 0);
+  for (const [name, w] of all) { roll -= w; if (roll <= 0) return name; }
+  return all[0][0];
+}
 export const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 export function angleDiff(from, to) {
