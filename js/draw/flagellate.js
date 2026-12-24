@@ -1,9 +1,10 @@
 import { TAU, lerp, clamp } from '../util.js';
 import { flapAt, bodyHeave } from './flap.js';
+import { runAmount, moveAmount } from '../data/gait.js';
 import { blobPath, curvePath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
 import { monsterEye, BONE, FOOT_Y } from './monsterFish.js';
-import { gait, stance, lifted, groundShadow, dust, foreleg, hindleg, horn, alongSpine, backPlates, armorScales } from './kaiju.js';
+import { bodyMotion, stance, lifted, groundShadow, dust, foreleg, hindleg, horn, alongSpine, backPlates, armorScales } from './kaiju.js';
 
 const { sin, cos, PI } = Math;
 const HORN = 'hsl(28 25% 18%)';
@@ -19,6 +20,10 @@ const FLY_HEAVE = 0.16;
 /** 날 때 날개를 더 크게 펴는 몫과 앞으로 기울이는 각도 */
 const FLY_SPAN = 0.25;
 const FLY_SWEEP = 0.18;
+/** 달릴 때 목을 내미는 몫, 꼬리를 드는 몫, 날개를 뒤로 젖히는 각도 */
+const RUN_NECK = 0.45;
+const RUN_TAIL = 0.6;
+const RUN_WING = 0.22;
 /** 날 때의 목: 황새처럼 앞으로 뻗는다(머리가 이끈다) */
 const FLY_NECK = [[0.55, -0.62], [1.0, -1.05], [1.42, -1.38], [1.9, -1.6]];
 const GROUND_NECK = [[0.55, -0.62], [0.95, -1.15], [1.05, -1.65], [1.32, -1.98]];
@@ -214,7 +219,9 @@ function dragonWing(p, v, root, k, far) {
   c.save();
   c.translate(...root);
   // 날 때 날개는 조금 앞으로 기울여(내려칠 때 앞으로 쓸어내림) 더 크게 편다
-  c.rotate(sin(v.t * 1.3) * 0.05 * (1 - air) - FLY_SWEEP * air + fold * 0.2 + (far ? -0.18 : 0));
+  // 달릴 때는 날개를 반쯤 들어 뒤로 젖혀 균형을 잡는다
+  const run = runAmount(v.speed) * moveAmount(v.speed) * (1 - air);
+  c.rotate(sin(v.t * 1.3) * 0.05 * (1 - air) - FLY_SWEEP * air - RUN_WING * run + fold * 0.2 + (far ? -0.18 : 0));
   c.scale(k * (1 + FLY_SPAN * air), k * (1 + FLY_SPAN * air));
   // 올려칠 때는 손목을 접어 날개를 좁힌다
   const elbow = lerpPt([-0.5, -0.95], [-0.62, -0.82], fold);
@@ -266,7 +273,9 @@ function innerFire(p, v, cracks) {
  */
 function dragonKaiju(p, v) {
   const air = v.air ?? 0;
-  const bob = gait(v).bob * (1 - air);
+  // 걸음에 따른 몸 출렁임과 기울기(날 때의 기울기는 아래에서 따로)
+  const m = bodyMotion(v, -0.2, -0.4, 0);
+  const run = m.run * (1 - air);
   stance(p, v, 0.7);
   groundShadow(p, -0.6, 3, v.air);
   // 날 때: 몸을 앞으로 숙여 눕히고(오르내리는 만큼 더), 날갯짓과 반대로 몸이 오르내린다
@@ -284,16 +293,19 @@ function dragonKaiju(p, v) {
     const hang = Math.min(FOOT_Y - 0.08, -0.45 + u * 1.15 - u * u * u * 0.45 + sway);
     // 날 때 꼬리는 뒤로 곧게 뻗어 균형을 잡는다(숙인 만큼 몸 기준으로는 아래로)
     const fly = -0.45 + u * 2.7 * Math.tan(pitch) + u * u * 0.2 + sway;
-    tail.push([-1.0 - u * 2.7, lerp(hang, fly, air)]);
+    // 달릴 때도 꼬리를 땅에서 들어 뒤로 뻗는다(균형)
+    tail.push([-1.0 - u * 2.7, lerp(hang, fly, Math.max(air, run * RUN_TAIL))]);
   }
-  const neck = GROUND_NECK.map((q, i) => lerpPt(q, FLY_NECK[i], air));
+  // 달릴 때는 목을 낮춰 앞으로 내민다(머리가 이끈다)
+  const neckK = Math.max(air, run * RUN_NECK);
+  const neck = GROUND_NECK.map((q, i) => lerpPt(q, FLY_NECK[i], neckK));
   const nw = (u) => 0.46 - u * 0.2;
   const torso = [[1.0, -0.5], [0.65, -1.05], [-0.1, -1.12], [-0.85, -0.88], [-1.22, -0.38], [-0.95, 0.12], [-0.25, 0.22], [0.5, 0.2], [0.98, -0.1]];
-  const neckTop = [lerpPt([1.12, -1.82], [1.72, -1.74], air), lerpPt([0.86, -1.5], [1.3, -1.52], air), lerpPt([0.72, -1.15], [0.85, -1.2], air)];
+  const neckTop = [lerpPt([1.12, -1.82], [1.72, -1.74], neckK), lerpPt([0.86, -1.5], [1.3, -1.52], neckK), lerpPt([0.72, -1.15], [0.85, -1.2], neckK)];
   const spine = [...neckTop, [0.3, -1.08], [-0.15, -1.1], [-0.6, -1.0], [-1.0, -0.72], ...[2, 4, 6, 8, 10].map((j) => [tail[j][0], tail[j][1] - tw(j / 12) * 0.8])];
   const fire = [[[1.0, -1.6, 1.22, -1.75], [1.5, -1.3, 1.74, -1.42]], [[0.95, -1.25, 1.18, -1.38], [1.12, -1.02, 1.36, -1.14]]]
-    .map(([g, f]) => g.map((x, i) => lerp(x, f[i], air)));
-  lifted(p, bob, () => {
+    .map(([g, f]) => g.map((x, i) => lerp(x, f[i], neckK)));
+  lifted(p, m, () => {
     dragonWing(p, v, [0.35, -0.85], 1.2, true);
     const end = tail[12];
     for (const a of [-0.5, 0.4]) p.fill(poly([end[0] + 0.1, end[1] - 0.05], [end[0] - 0.45, end[1] + a * 0.5], [end[0] + 0.1, end[1] + 0.05]), HORN);
@@ -301,25 +313,25 @@ function dragonKaiju(p, v) {
     p.body((c) => blobPath(c, ribbon(tail, tw)), { x: -2, y: 0.2, r: 1.4, w: 0.05 });
   });
   const feet = [
-    foreleg(p, v, { at: [0.72, -0.18], k: 1.12, phase: PI, far: true }),
-    hindleg(p, v, { at: [-0.58, -0.25], k: 1.12, phase: 0, far: true }),
+    foreleg(p, v, { at: [0.72, -0.18], k: 1.12, foot: 'LF', m, far: true }),
+    hindleg(p, v, { at: [-0.58, -0.25], k: 1.12, foot: 'LH', m, far: true }),
   ];
-  lifted(p, bob, () => {
+  lifted(p, m, () => {
     p.body((c) => blobPath(c, ribbon(neck, nw)), { x: 0.9, y: -1.2, r: 0.9, w: 0.05 });
     p.body((c) => blobPath(c, torso), { x: -0.2, y: -0.4, r: 1.3, w: 0.06 });
     armorScales(p, v, [[0.2, -0.75], [-0.25, -0.8], [-0.7, -0.65], [-0.05, -0.45], [-0.5, -0.42], [-0.9, -0.25]], 0.16);
     innerFire(p, v, [...fire, [0.92, -0.85, 1.12, -0.92], [0.75, -0.45, 0.98, -0.5], [0.5, -0.15, 0.78, -0.12]]);
   });
-  feet.push(hindleg(p, v, { at: [-0.72, -0.2], k: 1.18, phase: PI }));
-  feet.push(foreleg(p, v, { at: [0.58, -0.12], k: 1.15, phase: 0 }));
+  feet.push(hindleg(p, v, { at: [-0.72, -0.2], k: 1.18, foot: 'RH', m }));
+  feet.push(foreleg(p, v, { at: [0.58, -0.12], k: 1.15, foot: 'RF', m }));
   // 가까운 날개는 다리 앞에 그린다(내려치면 배 아래로 내려와 다리를 가린다)
-  lifted(p, bob, () => dragonWing(p, v, [0.1, -0.8], 1.3, false));
-  lifted(p, bob, () => {
+  lifted(p, m, () => dragonWing(p, v, [0.1, -0.8], 1.3, false));
+  lifted(p, m, () => {
     const top = neck[3];
     p.c.save();
     p.c.translate(top[0] + 0.08, top[1] - 0.02);
     // 머리는 땅에서 조금 숙이고, 날 때는 앞을 본다(몸을 숙인 만큼 되돌린다)
-    head(p, { ...v, ang: lerp(0.35, 0.08, air) - pitch, face: 1 }, { head: 1.1, horns: 0, crown: true, fierce: true, finHue: -35 });
+    head(p, { ...v, ang: lerp(lerp(0.35, 0.2, run), 0.08, air) - pitch, face: 1 }, { head: 1.1, horns: 0, crown: true, fierce: true, finHue: -35 });
     p.c.restore();
   });
   dust(p, v, feet);

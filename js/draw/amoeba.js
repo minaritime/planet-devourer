@@ -1,8 +1,8 @@
-import { TAU } from '../util.js';
+import { TAU, lerp } from '../util.js';
 import { blobPath, ribbon, oval, circle, poly, hsl } from './pen.js';
 import { monsterFish, monsterEye, FOOT_Y } from './monsterFish.js';
 import { turnAround, stretchAround, mouthInside, teethAlong } from './jaws.js';
-import { gait, stance, lifted, groundShadow, dust, foreleg, hindleg, sailFin, armorScales } from './kaiju.js';
+import { bodyMotion, stance, lifted, groundShadow, dust, foreleg, hindleg, sailFin, armorScales } from './kaiju.js';
 
 const { sin, cos, exp, PI } = Math;
 
@@ -107,7 +107,8 @@ function fishKaijuHead(p, v) {
  * 뼈 투구를 쓴 머리, 땅에 끌리는 굵은 꼬리와 큰 꼬리지느러미.
  */
 function fishKaiju(p, v) {
-  const { bob } = gait(v);
+  // 몸 가운데를 축으로 걸음에 따라 출렁이고 기운다(걷기, 갤럽, 점프, 내려앉기)
+  const m = bodyMotion(v, -0.2, -0.35);
   stance(p, v, 0.78);
   groundShadow(p, -0.6, 2.9, v.air);
   const fin = v.hue + 30;
@@ -115,11 +116,14 @@ function fishKaiju(p, v) {
   const tail = [];
   for (let j = 0; j <= 10; j++) {
     const u = j / 10;
-    tail.push([-0.95 - u * 2.2, Math.min(FOOT_Y - 0.1, -0.4 + u * 0.85 + sin(v.t * 2 - u * 3) * 0.08 * u)]);
+    const sway = sin(v.t * 2 - u * 3) * 0.08 * u;
+    // 달리거나 뛰어오르면 꼬리를 뒤로 들어 균형을 잡는다
+    const lift = Math.max(m.run * 0.7, (v.air ?? 0) * 0.6);
+    tail.push([-0.95 - u * 2.2, lerp(Math.min(FOOT_Y - 0.1, -0.4 + u * 0.85 + sway), -0.4 + u * 0.45 + sway, lift)]);
   }
   const torso = [[0.9, -0.55], [0.5, -1.02], [-0.2, -1.12], [-0.85, -0.92], [-1.25, -0.45], [-1.1, 0.15], [-0.6, 0.38], [0.1, 0.42], [0.7, 0.35], [1.0, 0.0]];
   const spine = [[0.45, -0.86], [0.1, -1.0], [-0.3, -1.02], [-0.7, -0.9], [-1.05, -0.66], ...[2, 4, 6].map((j) => [tail[j][0], tail[j][1] - tw(j / 10) * 0.85])];
-  lifted(p, bob, () => {
+  lifted(p, m, () => {
     // 위아래로 갈라진 큰 꼬리지느러미
     const [tx, ty] = tail[10];
     const flap = sin(v.t * 2.4) * 0.08;
@@ -130,18 +134,18 @@ function fishKaiju(p, v) {
     p.body((c) => blobPath(c, ribbon(tail, tw)), { x: -2, y: 0.2, r: 1.4, w: 0.05 });
   });
   const feet = [
-    foreleg(p, v, { at: [0.72, -0.02], k: 0.95, phase: PI, far: true, fin }),
-    hindleg(p, v, { at: [-0.55, -0.12], k: 1, phase: 0, far: true, fin }),
+    foreleg(p, v, { at: [0.72, -0.02], k: 0.95, foot: 'LF', m, far: true, fin }),
+    hindleg(p, v, { at: [-0.55, -0.12], k: 1, foot: 'LH', m, far: true, fin }),
   ];
-  lifted(p, bob, () => {
+  lifted(p, m, () => {
     p.body((c) => blobPath(c, torso), { x: -0.2, y: -0.35, r: 1.4, w: 0.06 });
     p.fill((c) => c.ellipse(-0.15, 0.25, 0.85, 0.14, -0.05, 0, TAU), hsl(v.hue + 20, 90, 80, 0.16));
     armorScales(p, v, [[0.2, -0.72], [-0.2, -0.82], [-0.6, -0.74], [-0.95, -0.5], [0.0, -0.45], [-0.4, -0.5], [-0.8, -0.25], [0.35, -0.35]], 0.16);
     swallowed(p, v, 0.5);
   });
-  feet.push(hindleg(p, v, { at: [-0.7, -0.08], k: 1.05, phase: PI, fin }));
-  feet.push(foreleg(p, v, { at: [0.56, 0.0], k: 1, phase: 0, fin }));
-  lifted(p, bob, () => fishKaijuHead(p, v));
+  feet.push(hindleg(p, v, { at: [-0.7, -0.08], k: 1.05, foot: 'RH', m, fin }));
+  feet.push(foreleg(p, v, { at: [0.56, 0.0], k: 1, foot: 'RF', m, fin }));
+  lifted(p, m, () => fishKaijuHead(p, v));
   dust(p, v, feet);
   p.c.restore();
 }

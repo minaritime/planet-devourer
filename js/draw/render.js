@@ -162,12 +162,18 @@ function drawParticles(c, g) {
   c.globalCompositeOperation = 'source-over';
 }
 
+/** 네 발 괴수의 걸음 주기, 위아래 빠르기(+ 아래로), 땅에서 뜬 높이(몸 반지름 배), 내려앉은 뒤 눌림 */
+function gaitView(g, p) {
+  const alt = g.region.ground && g.region.mech !== 'sewer' ? Math.max(0, (-p.y - p.r * 0.9) / p.r) : g.region.top ? 0 : 9;
+  return { gait: p.gaitPh ?? 0, vy: clamp(p.vy / (g.refR() * 9), -1, 1), alt, land: p.landK ?? 0 };
+}
+
 export const playerView = (g) => {
   const p = g.player;
   const speed = clamp(Math.hypot(p.vx, p.vy) / (g.refR() * 9), 0, 1);
   return {
     t: g.time, ang: p.ang, speed, mouth: p.mouth, act: p.act > 0 ? 1 : 0, grow: clamp((g.tier + g.growth) / 4, 0, 1),
-    sub: g.region.sub, air: p.airK ?? 0, bits: p.bits, chain: p.chain.map((q) => [(q.x - p.x) / p.r, (q.y - p.y) / p.r]),
+    sub: g.region.sub, air: p.airK ?? 0, ...gaitView(g, p), bits: p.bits, chain: p.chain.map((q) => [(q.x - p.x) / p.r, (q.y - p.y) / p.r]),
   };
 };
 

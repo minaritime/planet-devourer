@@ -5,6 +5,7 @@ import * as blocks from './blocks.js';
 import { steerAround } from './clonePath.js';
 import { walking, walkStep, swimInSewer } from './walk.js';
 import { distanceTo } from './entities.js';
+import { gaitHz } from '../data/gait.js';
 
 const DASH_SPEED = 30;
 /** 돌진으로 상대를 겁주면 쿨타임이 이만큼 늘어난다 */
@@ -24,6 +25,20 @@ const CLONE_SEEK = 14;
 const CLONE_SPEED = 10.5;
 const CLONE_CARRY_SPEED = 6.5;
 
+/** 내려앉은 뒤 몸이 눌렸다 펴지는 시간(초) */
+const LAND_SEC = 0.35;
+/** 이만큼 넘게 떠 있었으면 내려앉을 때 몸이 눌린다(airK 기준) */
+const LAND_FROM_AIR = 0.5;
+
+/** 그림의 걸음 주기와 내려앉기. 걸음 주기는 빠르기가 바뀌어도 끊기지 않게 쌓아 간다 */
+function stepGait(p, dt, R, grounded) {
+  const speed = clamp(Math.hypot(p.vx, p.vy) / (R * 9), 0, 1);
+  p.gaitPh = ((p.gaitPh ?? 0) + dt * gaitHz(speed)) % 1;
+  if (grounded && (p.wasAirK ?? 0) > LAND_FROM_AIR) p.landK = 1;
+  p.landK = Math.max(0, (p.landK ?? 0) - dt / LAND_SEC);
+  p.wasAirK = grounded ? 0 : Math.max(p.wasAirK ?? 0, p.airK);
+}
+
 export function movePlayer(g, dt, input, R) {
   const p = g.player;
   const active = g.phase === 'play' || g.phase === 'reveal';
@@ -35,6 +50,7 @@ export function movePlayer(g, dt, input, R) {
   // 땅을 딛고 있지 않으면(날거나 헤엄치거나 뛰어오른 중) 그림에서 다리를 접는다
   const grounded = walking(g, p) ? p.onGround : g.region.top || (g.region.ground && g.region.mech !== 'sewer' && p.y >= -p.r * 0.95);
   p.airK = damp(p.airK ?? (grounded ? 0 : 1), grounded ? 0 : 1, 7, dt);
+  stepGait(p, dt, R, grounded);
   if (walking(g, p)) {
     if (dashing) { p.vx = Math.cos(p.dashAng) * DASH_SPEED * R; p.vy = Math.sin(p.dashAng) * DASH_SPEED * R; }
     walkStep(g, p, dir, speed, R, dt, jump, dashing);
