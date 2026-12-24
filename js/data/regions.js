@@ -42,10 +42,13 @@ export const REGIONS = [
     sizes: [0.3, 0.4, 0.5, 0.7, 1],
     owner: 'croc',
     // 화면이 정신없어 바퀴벌레, 미꾸라지, 버려진 거북, 쥐왕, 뉴트리아는 뺐다(12/24 사용자 결정, 정의는 남김)
-    population: 42,
+    // 통로(턱)에는 한 번에 walkMax 마리까지만 두고, 대신 통로 먹이는 walkFeed 배로 자란다(12/24 사용자 결정)
+    population: 34,
+    walkMax: 10,
+    walkFeed: 2,
     tiers: [
       [{ t: 'rat', s: 0.6 }, { t: 'larvae', s: 0.3, w: 0.7 }],
-      [{ t: 'bullfrog', s: 0.8 }],
+      [{ t: 'bullfrog', s: 0.8 }, { t: 'pigeon', s: 0.8 }],
       [{ t: 'snapper', s: 0.82 }, { t: 'dog', s: 0.8 }],
       [{ t: 'raccoon', s: 0.86 }, { t: 'catfish', s: 0.86 }, { t: 'snakehead', s: 0.84 }],
     ],

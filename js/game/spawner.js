@@ -163,8 +163,12 @@ function spawnOne(g, inside) {
     if (hunters >= MAX_HUNTERS) return;
   }
   if (def.move === 'static' && isCrowded(g, entry, tier)) return;
+  if (def.move === 'ledge' && g.region.walkMax && walkers(g) >= g.region.walkMax) return;
   place(g, entry, tier, inside);
 }
+
+/** 하수구 통로를 걷는 먹이 수(포식자 빼고) */
+const walkers = (g) => g.ents.filter((e) => e.def.move === 'ledge' && !e.hazard && !e.owner).length;
 
 /** 큰 건물이 한 자리에 겹쳐 서지 않게 */
 function isCrowded(g, entry, tier) {

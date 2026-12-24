@@ -20,6 +20,7 @@ export const SEWER = {
   catfish: { name: '거대 메기', hue: 45, move: 'swim', sp: 2.6, bite: true, ax: 1.3, ext: 2.4 },
   loach: { name: '미꾸라지', hue: 40, move: 'swim', sp: 2.6, flee: true, ax: 1.2, ext: 2.4 },
   larvae: { name: '장구벌레 떼', hue: 70, move: 'school', sp: 1.6, flee: true, group: 5, ext: 1.6 },
+  pigeon: { name: '비둘기', hue: 215, move: 'ledge', sp: 2.4, flee: true, ext: 1.6, sit: 0.72, ax: 0.3 },
   bullfrog: { name: '황소개구리', hue: 100, move: 'swim', sp: 2.4, flee: true, ax: 0.3, ext: 2.5 },
   nutria: { name: '뉴트리아', hue: 25, move: 'swim', sp: 2.6, bite: true, ax: 0.5, ext: 2.4 },
   snakehead: { name: '가물치', hue: 150, move: 'swim', sp: 3, bite: true, ax: 1.2, ext: 2.5 },

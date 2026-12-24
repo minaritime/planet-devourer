@@ -1,10 +1,10 @@
 /**
  * 하수구 먹이의 고유 움직임: 바퀴벌레(멈췄다 달렸다 지그재그), 쥐왕(떼로 밀려오듯 울컥울컥),
  * 미꾸라지(바닥 진흙에 파고든다), 장구벌레(물 위에 매달려 있다 꿈틀대며 가라앉는다),
- * 황소개구리(다리를 차서 나아가고 혀로 작은 먹이를 낚아챈다).
+ * 황소개구리(다리를 차서 나아가고 혀로 작은 먹이를 낚아챈다), 비둘기(머리를 까딱이며 걷고 쪼다가, 다가가면 날아올라 떨어진 곳에 내려앉는다).
  */
 import { damp, rand } from '../util.js';
-import { surfaceY } from './sewer.js';
+import { surfaceY, walkTop } from './sewer.js';
 import { toLocal, devour } from './sewerHunt.js';
 
 /** 이번 프레임 움직임을 k 배로 (entities.js 가 vx 만큼 옮기기 전에 더하거나 뺀다) */
@@ -98,4 +98,46 @@ function frogTongue(g, e, dt) {
     const [lx, ly] = toLocal(e, o.x, o.y);
     if (lx > 0.6 && Math.hypot(lx - 0.9, ly) < FROG.tongueReach && Math.abs(ly) < lx) { e.lick = { obj: o, t: 0, caught: false }; return; }
   }
+}
+
+/** 비둘기 자세(그림 sewer3.js): 쪼기, 날개 올림, 날개 내림. 서 있으면 없음 */
+export const PIGEON_PECK = 1 / 3;
+export const PIGEON_WING_UP = 2 / 3;
+export const PIGEON_WING_DOWN = 1;
+/** 비둘기: 날아오르는 거리(내 반지름 배), 나는 시간(초), 통로 위 높이(S 배), 날갯짓(초당), 내려앉은 뒤 쉬는 시간 */
+const PIGEON = { scare: 5, fly: [1.1, 1.8], rise: 2.4, flap: 7, glideFlap: 3, rest: 1.5, peekEvery: 1.3 };
+export function pigeon(g, e, dt, R, S, base) {
+  const ground = walkTop(S) - (e.def.sit ?? 1) * e.r;
+  const sp = e.def.sp * R;
+  if (e.mode === 'fly') {
+    e.modeT -= dt;
+    const climbing = e.modeT > 0;
+    if (climbing) {
+      e.vy = damp(e.vy, (ground - PIGEON.rise * S - e.y) * 3, 4, dt);
+      e.vx = damp(e.vx, e.dir * sp * 1.8, 3, dt);
+    } else {
+      // 날개를 벌린 채 미끄러지듯 내려앉는다
+      e.vy = damp(e.vy, Math.max(sp * 0.6, (ground - e.y) * 3), 4, dt);
+      e.vx = damp(e.vx, e.dir * sp * 0.7, 3, dt);
+    }
+    const hz = climbing ? PIGEON.flap : PIGEON.glideFlap;
+    e.pose = (g.time * hz + e.id * 0.37) % 1 < 0.5 ? PIGEON_WING_UP : PIGEON_WING_DOWN;
+    if (!climbing && e.y + e.vy * dt >= ground) {
+      e.y = ground; e.vy = 0; e.mode = undefined; e.modeT = PIGEON.rest; e.pose = undefined;
+    }
+    return;
+  }
+  e.modeT = (e.modeT ?? 0) - dt;
+  if (g.canEat(e) && e.modeT <= 0 && nearPlayer(g, e, PIGEON.scare, R)) {
+    e.mode = 'fly';
+    e.modeT = rand(...PIGEON.fly);
+    e.dir = g.player.x > e.x ? -1 : 1;
+    e.vy = -sp * 2.5;
+    return;
+  }
+  base();
+  // 가끔 멈춰 바닥을 쫀다
+  const pecking = !nearPlayer(g, e, 8, R) && Math.sin(g.time * PIGEON.peekEvery + e.id * 2.1) > 0.55;
+  if (pecking) e.vx = damp(e.vx, 0, 8, dt);
+  e.pose = pecking && (g.time * 2.5 + e.id) % 1 < 0.5 ? PIGEON_PECK : undefined;
 }

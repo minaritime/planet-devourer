@@ -11,6 +11,8 @@ export const HERON_NECK_BASE = [0.5, -0.4];
 export const HERON_HEAD_REST = [0.82, -2.2];
 export const HERON_BEAK = 1.1;
 export const HERON_G = 2.45;
+/** 비둘기 발바닥 높이(sit) */
+export const PIGEON_G = 0.72;
 /** 너구리 발바닥 높이(sit) */
 export const RACCOON_G = 0.95;
 /** 너구리 앞발이 몸에 붙는 자리(엎드린 정도 lie 에 따라 내려간다) */
@@ -144,5 +146,69 @@ export const sewerArt3 = {
     p.dot(0.62, 0.04, 0.05, INK, 0);
     p.line(open([[0.58, 0.1], [0.48, 0.13], [0.38, 0.12]]), { w: 0.02, glow: 0, color: INK });
     c.restore();
+  },
+  /**
+   * 비둘기(집비둘기): 청회색 몸, 짙은 머리, 목의 초록·보랏빛 윤기, 날개의 검은 띠 두 줄,
+   * 꼬리 끝의 검은 띠, 주황 눈, 흰 콧등이 붙은 짧은 부리, 붉은 다리.
+   * 걸을 때 머리를 앞으로 내밀었다 멈추기를 되풀이한다. pose: PIGEON_PECK 쪼기, PIGEON_WING_UP/DOWN 날갯짓
+   */
+  pigeon(p, c, t, variant, pose) {
+    const G = PIGEON_G;
+    const fly = pose !== undefined && pose > 0.5;
+    const peck = pose !== undefined && !fly && pose > 0.1;
+    const up = pose !== undefined && pose < 0.9;
+    const legH = 355;
+    const wingH = p.hue + 5;
+    // 머리 까딱: 앞으로 쑥 내밀고 몸이 따라오는 동안 머리는 멈춰 있다
+    const ph = (t * 2) % 1;
+    const bob = fly || peck ? 0 : (ph < 0.35 ? ph / 0.35 : 1 - (ph - 0.35) / 0.65) * 0.16;
+    // 펼친 날개: 어깨에서 넓게 시작해 앞 가장자리는 곧고, 뒤 가장자리는 첫째날개깃이 손가락처럼 갈라진다
+    const wing = (far) => {
+      const k = up ? -1 : 0.8;
+      const pt = (x, y) => [x, y * k];
+      const outline = [pt(0.32, 0.12), pt(0.12, 0.7), pt(-0.18, 1.25), pt(-0.42, 1.38), pt(-0.5, 1.18), pt(-0.66, 1.12), pt(-0.68, 0.92), pt(-0.82, 0.82), pt(-0.78, 0.62), pt(-0.62, 0.3), pt(-0.45, 0.05)];
+      p.body((x) => blobPath(x, outline), { x: -0.2, y: 0.6 * k, r: 0.9, h: wingH, rim: far ? p.pal.mid(wingH) : undefined });
+      p.fill((x) => blobPath(x, [pt(-0.08, 1.0), pt(-0.18, 1.25), pt(-0.42, 1.38), pt(-0.5, 1.18), pt(-0.66, 1.12), pt(-0.68, 0.92), pt(-0.82, 0.82), pt(-0.6, 0.78), pt(-0.3, 0.86)]), p.pal.dark(wingH));
+      // 날개덮깃의 검은 띠 두 줄
+      for (const d of [0, 0.14]) p.line(open([pt(0.12 - d, 0.3 + d * 0.3), pt(-0.18 - d, 0.42 + d * 0.5), pt(-0.45 - d, 0.4 + d * 0.6)]), { w: 0.04, glow: 0, color: INK });
+    };
+    if (fly) wing(true);
+    if (!fly) {
+      // 붉은 다리 둘과 앞으로 벌린 발가락
+      for (const [k, tone] of [[0.5, 'dark'], [0, 'mid']]) {
+        const foot = peck ? [0.12 + k * 0.1, G] : step(0.1, G, t, k, 0.16, 0.12);
+        limb(p, [[0.05, 0.3], foot], 0.055, legH, tone);
+        for (const [dx, dy] of [[0.18, 0], [0.12, 0.02], [-0.1, 0]]) p.line((x) => { x.moveTo(foot[0], foot[1]); x.lineTo(foot[0] + dx, foot[1] + dy); }, { w: 0.03, glow: 0, color: p.pal[tone](legH) });
+      }
+    }
+    // 꼬리: 끝에 검은 띠
+    const tailY = fly ? 0 : -0.05;
+    p.body((x) => blobPath(x, [[-0.5, tailY - 0.12], [-1.12, tailY - 0.16], [-1.18, tailY + 0.1], [-0.5, tailY + 0.12]]), { x: -0.8, y: tailY, r: 0.5, h: wingH });
+    p.fill((x) => blobPath(x, [[-0.98, tailY - 0.15], [-1.12, tailY - 0.16], [-1.18, tailY + 0.1], [-1.02, tailY + 0.1]]), p.pal.dark(wingH));
+    // 몸통과 가슴
+    p.body(oval(-0.08, 0.02, 0.66, 0.4, fly ? 0 : -0.1), { x: -0.08, y: -0.15, r: 0.7, h: p.hue });
+    withAlpha(c, 0.55, () => p.fill(oval(0.2, 0.08, 0.36, 0.26, -0.2), p.pal.accent(p.hue, 82)));
+    if (!fly) {
+      // 접은 날개와 검은 띠 두 줄
+      p.body((x) => blobPath(x, [[0.32, -0.22], [-0.1, -0.34], [-0.8, -0.14], [-0.9, 0.02], [-0.3, 0.12], [0.22, 0.04]]), { x: -0.2, y: -0.2, r: 0.7, h: wingH });
+      for (const k of [0, 0.13]) p.line(open([[0.05 - k, -0.26 + k * 0.3], [-0.12 - k, -0.06 + k * 0.4], [-0.22 - k, 0.08]]), { w: 0.045, glow: 0, color: INK });
+    }
+    // 목: 초록과 보랏빛 윤기
+    const hx = peck ? 0.62 : 0.5 + bob;
+    const hy = peck ? 0.38 : fly ? -0.22 : -0.5;
+    p.body((x) => blobPath(x, ribbon([[0.2, -0.12], [(0.2 + hx) / 2 + 0.04, (hy - 0.12) / 2], [hx, hy]], () => 0.17)), { x: hx * 0.6, y: hy * 0.6, r: 0.4, h: p.hue - 15 });
+    withAlpha(c, 0.7, () => p.fill(oval((0.2 + hx) / 2 + 0.04, (hy - 0.12) / 2 + 0.03, 0.1, 0.14, 0.3), p.pal.accent(150, 62)));
+    withAlpha(c, 0.55, () => p.fill(oval((0.2 + hx) / 2 - 0.02, (hy - 0.12) / 2 + 0.1, 0.08, 0.1, 0.3), p.pal.accent(290, 62)));
+    // 머리, 부리, 흰 콧등, 주황 눈
+    c.save();
+    c.translate(hx, hy);
+    c.rotate(peck ? 0.9 : 0);
+    p.fill(poly([0.12, -0.04], [0.34, 0.03], [0.12, 0.06]), p.pal.dark(20));
+    p.fill(oval(0.15, -0.04, 0.05, 0.03, 0), p.pal.accent(60, 92));
+    p.body(oval(0, 0, 0.17, 0.15, 0), { x: 0, y: -0.05, r: 0.2, h: p.hue - 10 });
+    p.dot(0.05, -0.04, 0.045, p.pal.accent(28, 60), 0);
+    p.eye(0.05, -0.04, 0.03, 0.3);
+    c.restore();
+    if (fly) wing(false);
   },
 };

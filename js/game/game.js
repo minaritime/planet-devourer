@@ -138,7 +138,9 @@ export function createGame(start, env) {
   function gain(e, share, labelX, labelY) {
     const p = g.player;
     const gap = Math.max(0, g.tier - e.tier);
-    const points = FOOD_POINTS[Math.min(gap, FOOD_POINTS.length - 1)];
+    // 하수구 통로 먹이는 수가 적은 대신 더 자란다
+    const feed = e.def.move === 'ledge' ? g.region.walkFeed ?? 1 : 1;
+    const points = FOOD_POINTS[Math.min(gap, FOOD_POINTS.length - 1)] * feed;
     p.mouth = 1;
     p.bits = [...p.bits, { hue: e.def.hue, life: 1 }].slice(-7);
     p.combo += 1;
