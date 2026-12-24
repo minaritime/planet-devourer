@@ -251,7 +251,7 @@ export function updateEntities(g, dt, R) {
     e.pushY = 0;
     if (isSewer) {
       if (!ON_LAND.has(e.def.move) && e.def.move !== 'eel') sewer.keepInWater(e, g.geoR);
-      if (e.def.move === 'eel' && e.mode !== 'hide') sewer.keepInWater(e, g.geoR);
+      if (e.def.move === 'eel' && !e.tucked) sewer.keepInWater(e, g.geoR);
       if (e.def.move === 'ledge' && !e.ledge) e.y = Math.min(e.y, -e.r * 0.6);
     } else if (lowSky && !e.owner && FLIERS.has(e.def.move)) clampSky(e, R);
     if (top) {

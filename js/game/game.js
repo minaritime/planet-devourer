@@ -251,7 +251,7 @@ export function createGame(start, env) {
       if (g.canEat(e)) {
         food = Math.min(food, d - e.r);
         if (d < reach + e.r * 0.35) { g.eat(e); if (g.phase !== 'play') return; }
-      } else if (e.def.bite || e.def.gun) {
+      } else if ((e.def.bite || e.def.gun) && !e.tucked) {
         const body = distanceTo(e, p.x, p.y);
         if (p.act > 0 && body < p.r * 0.9 + e.r * 0.8) dashInto(g, e);
         if (!e.def.bite) continue;

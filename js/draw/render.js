@@ -11,9 +11,13 @@ import { SUCK_RANGE, SUCK_HALF_ANGLE } from '../game/abilities.js';
 import { drawAims, drawJetWarnings } from './overlays.js';
 import { drawSewerBack, drawSewerWater } from './sewerWorld.js';
 import { drawPoseOverlay } from './poses.js';
+import { EEL_HEAD } from '../game/sewer.js';
 import { drawTopGround, drawTopNight, drawTopLights, drawCopViews, drawLitRing } from './topdown.js';
 
 const LARGE_ON_SCREEN = 78;
+/** 관 속 장어 눈 깜빡임 */
+const EYE_BLINK_EVERY = 3.7;
+const EYE_BLINK_SEC = 0.16;
 const glows = new Map();
 
 /** 색마다 한 번만 만들어 두고 늘려 쓰는 빛 */
@@ -67,13 +71,55 @@ function drawEntity(c, g, e, extra = {}) {
   if (e.roll) c.scale(1, Math.cos(e.roll));
   // 겁먹었거나 덮치기 직전이면 몸을 떤다
   if (e.scare > 0 || e.mode === 'windup') c.translate(rand(-1, 1) * e.r * 0.04, rand(-1, 1) * e.r * 0.04);
-  // 배수관에 숨은 장어는 흐릿하게 보인다
-  c.globalAlpha = (extra.alpha ?? Math.min(1, e.age * 3)) * (e.mode === 'hide' ? 0.4 : 1);
+  c.globalAlpha = extra.alpha ?? Math.min(1, e.age * 3);
+  // 배수관의 장어는 관 입구보다 앞(머리 쪽)만 보인다
+  if (e.hr) clipToPipeMouth(c, e);
   c.drawImage(s.canvas, -half, -half, half * 2, half * 2);
   if (pose !== undefined) {
     // 목, 혀, 앞발처럼 멀리 뻗는 부분은 매번 따로 그린다
     c.scale(e.r, e.r);
     drawPoseOverlay(c, e, mode, g.time);
+  }
+  c.restore();
+  if (e.hr) drawPipeMouth(c, g, e);
+}
+
+/** 장어 몸 쪽 좌표에서 관 입구를 지나는 선의 앞쪽만 남긴다 */
+function clipToPipeMouth(c, e) {
+  const hx = (e.hx - e.x) * Math.cos(e.ang) + (e.hy - e.y) * Math.sin(e.ang);
+  const far = e.r * 20;
+  c.beginPath();
+  c.rect(hx, -far, far * 2, far * 2);
+  c.clip();
+}
+
+/** 관 속 어둠이 장어의 잘린 꼬리 쪽을 덮고, 숨어 있을 때는 어둠 속에서 눈만 빛난다 */
+function drawPipeMouth(c, g, e) {
+  const along = (e.hx - e.x) * Math.cos(e.ang) + (e.hy - e.y) * Math.sin(e.ang);
+  const cover = clamp((along + EEL_HEAD * e.r) / (0.5 * e.r), 0, 1);
+  c.save();
+  if (cover > 0) {
+    const grad = c.createRadialGradient(e.hx, e.hy, 0, e.hx, e.hy, e.hr);
+    grad.addColorStop(0, `rgba(4,6,5,${0.95 * cover})`);
+    grad.addColorStop(0.75, `rgba(4,6,5,${0.8 * cover})`);
+    grad.addColorStop(1, 'rgba(4,6,5,0)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(e.hx, e.hy, e.hr, 0, Math.PI * 2);
+    c.fill();
+  }
+  const blink = (g.time + e.id * 1.7) % EYE_BLINK_EVERY < EYE_BLINK_SEC;
+  if (e.mode === 'hide' && !blink) {
+    const gap = e.hr * 0.22;
+    const tilt = Math.sin(e.ang) * e.hr * 0.12;
+    c.shadowColor = 'rgba(220,230,120,0.9)';
+    c.shadowBlur = e.hr * 0.25;
+    c.fillStyle = 'rgba(225,235,140,0.85)';
+    for (const sgn of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(e.hx + sgn * gap + Math.cos(e.ang) * e.hr * 0.1, e.hy + tilt, e.hr * 0.07, e.hr * 0.045, 0, 0, Math.PI * 2);
+      c.fill();
+    }
   }
   c.restore();
 }

@@ -11,6 +11,8 @@ export const DEPTH = 30;
 const WALK_H = 0.6;
 export const WALK_THICK = 0.3;
 const PIPE_GAP = 25;
+/** 배수관 구멍 반지름(S 배) */
+const PIPE_R = 2.2;
 /** 걷는 동물이 턱 끝에서 돌아서는 여유 */
 const EDGE_ROOM = 0.6;
 /** 장어 */
@@ -20,6 +22,13 @@ const EEL_LUNGE_SEC = 1.2;
 const EEL_BACK = 6;
 const EEL_REST = 2.4;
 const EEL_TETHER = 13;
+/** 머리를 내밀고 지켜보기 시작하는 거리(EEL_SENSE 의 배), 아무도 없으면 들어가기까지 */
+const EEL_PEEK_SENSE = 1.6;
+const EEL_PEEK_LEAVE = 1.4;
+/** 장어 머리 끝이 몸 가운데에서 떨어진 거리(그림 기준, 몸 반지름 배) */
+export const EEL_HEAD = 2.8;
+/** 머리를 내밀었을 때 관 밖으로 나온 길이(몸 반지름 배) */
+const EEL_PEEK_OUT = 1.7;
 
 export const surfaceY = (S) => -DEPTH * S;
 export const walkTop = (S) => surfaceY(S) - WALK_H * S;
@@ -37,7 +46,7 @@ export function pipesIn(x0, x1, S) {
   const L = PIPE_GAP * S;
   for (let i = Math.floor(x0 / L) - 1; i <= Math.floor(x1 / L) + 1; i++) {
     const x = (i + 0.3 + hash(i, 8, 91) * 0.4) * L;
-    if (x > x0 && x < x1) out.push({ i, x, y: pipeY(i, S), r: 1.6 * S });
+    if (x > x0 && x < x1) out.push({ i, x, y: pipeY(i, S), r: PIPE_R * S });
   }
   return out;
 }
@@ -97,21 +106,32 @@ export function fallen(g, e, dt, R, S) {
 const inWater = (o, S) => o.y > surfaceY(S);
 
 /**
- * 장어: 배수관 속에 숨어 있다가 가까이 온 것을 향해 튀어나와 물고, 다시 관으로 돌아간다.
+ * 장어(곰치처럼): 배수관 속에 숨어 눈만 빛내다가, 무언가 다가오면 머리를 내밀고 지켜보며 입을 뻐끔거린다.
+ * 더 가까이 오면 튀어나와 물고, 앞을 본 채 뒷걸음으로 관 속에 들어간다.
+ * e.hx, e.hy: 관 입구(그림이 관 밖 부분만 그린다). e.tucked: 관에 몸이 걸쳐 있어 물지 않는 동안.
  */
 export function eel(g, e, dt, R, S) {
   const home = pipeAt(e.pipe, S);
+  e.hx = home.x;
+  e.hy = home.y;
+  e.hr = PIPE_R * S;
   e.modeT = (e.modeT ?? 0) - dt;
   const p = g.player;
+  const turnTo = (a, rate) => { e.ang += clamp(Math.atan2(Math.sin(a - e.ang), Math.cos(a - e.ang)), -rate * dt, rate * dt); };
   const toward = (x, y, sp, rate) => {
-    const a = Math.atan2(y - e.y, x - e.x);
-    e.ang += clamp(Math.atan2(Math.sin(a - e.ang), Math.cos(a - e.ang)), -rate * dt, rate * dt);
+    turnTo(Math.atan2(y - e.y, x - e.x), rate);
     e.vx = damp(e.vx, Math.cos(e.ang) * sp, 4, dt);
     e.vy = damp(e.vy, Math.sin(e.ang) * sp, 4, dt);
   };
-  // 튀어나올 때만 입을 크게 벌린다
-  e.pose = e.mode === 'lunge' ? 1 : undefined;
+  /** 머리 끝이 관 입구에서 out(몸 반지름 배)만큼 나오도록 몸 가운데를 옮긴다 */
+  const slide = (out, rate) => {
+    const k = (out - EEL_HEAD) * e.r;
+    e.vx = damp(e.vx, (home.x + Math.cos(e.ang) * k - e.x) * rate, 6, dt);
+    e.vy = damp(e.vy, (home.y + Math.sin(e.ang) * k - e.y) * rate, 6, dt);
+  };
+  e.tucked = e.mode !== 'lunge';
   if (e.mode === 'lunge') {
+    e.pose = 1;
     const t = e.prey;
     const alive = t && (t.kind === 'player' ? g.phase === 'play' : !t.obj.gone);
     const far = Math.hypot(e.x - home.x, e.y - home.y) > EEL_TETHER * R;
@@ -126,32 +146,59 @@ export function eel(g, e, dt, R, S) {
     return;
   }
   if (e.mode === 'back') {
-    toward(home.x, home.y, EEL_BACK * R, 5);
-    if (Math.hypot(e.x - home.x, e.y - home.y) < e.r) { e.mode = 'hide'; e.modeT = EEL_REST; }
+    // 입을 다물고 관 쪽을 등진 채 뒷걸음질
+    e.pose = undefined;
+    const headX = e.x + Math.cos(e.ang) * EEL_HEAD * e.r;
+    const headY = e.y + Math.sin(e.ang) * EEL_HEAD * e.r;
+    if (Math.hypot(headX - home.x, headY - home.y) > EEL_HEAD * e.r) turnTo(Math.atan2(headY - home.y, headX - home.x), 3);
+    const cx = home.x - Math.cos(e.ang) * EEL_HEAD * e.r;
+    const cy = home.y - Math.sin(e.ang) * EEL_HEAD * e.r;
+    const d = Math.hypot(cx - e.x, cy - e.y);
+    const sp = Math.min(EEL_BACK * R, d * 3);
+    e.vx = damp(e.vx, ((cx - e.x) / (d || 1)) * sp, 5, dt);
+    e.vy = damp(e.vy, ((cy - e.y) / (d || 1)) * sp, 5, dt);
+    if (d < e.r * 0.4) { e.mode = 'hide'; e.modeT = EEL_REST; }
     return;
   }
-  // 관 속에서 머리만 내밀고 기다린다
+  const best = g.phase === 'play' ? eelTarget(g, e, home, (EEL_SENSE * EEL_PEEK_SENSE) * R + e.r, S) : null;
+  if (best) e.seen = 0;
+  else e.seen = (e.seen ?? 0) + dt;
+  if (e.mode === 'peek') {
+    // 머리를 내밀고 다가온 것을 바라보며 입을 뻐끔거린다(곰치가 숨 쉬는 모습)
+    e.pose = 0.2 + 0.2 * Math.max(0, Math.sin(g.time * 2.4 + e.id));
+    if (best) turnTo(Math.atan2(best.obj.y - home.y, best.obj.x - home.x), 2.5);
+    slide(EEL_PEEK_OUT, 3);
+    if (e.seen > EEL_PEEK_LEAVE) { e.mode = 'hide'; return; }
+    if (best && best.d < EEL_SENSE * R + e.r && e.modeT <= 0) {
+      e.prey = best;
+      e.mode = 'lunge';
+      e.modeT = EEL_LUNGE_SEC * rand(0.9, 1.1);
+    }
+    return;
+  }
+  // 관 속에 숨어 눈만 빛낸다
   e.mode = 'hide';
-  e.vx = damp(e.vx, (home.x - e.x) * 3, 4, dt);
-  e.vy = damp(e.vy, (home.y - e.y) * 3, 4, dt);
-  e.ang = damp(e.ang, Math.sin(g.time * 0.8 + e.id) * 0.5 + (e.dir > 0 ? 0 : Math.PI), 2, dt);
-  if (e.modeT > 0 || g.phase !== 'play') return;
-  const sense = EEL_SENSE * R + e.r;
+  e.pose = undefined;
+  slide(-0.3, 4);
+  turnTo(Math.sin(g.time * 0.5 + e.id) * 0.6 + (e.dir > 0 ? 0 : Math.PI), 1);
+  if (best) e.mode = 'peek';
+}
+
+/** 관 입구에서 sense 안의 가장 가까운 물속 상대(나, 또는 장어보다 많이 작은 먹이) */
+function eelTarget(g, e, home, sense, S) {
+  const p = g.player;
   let best = null;
   let bestD = sense;
   if (inWater(p, S)) {
     const d = Math.hypot(p.x - home.x, p.y - home.y);
-    if (d < bestD) { bestD = d; best = { kind: 'player', obj: p }; }
+    if (d < bestD) { bestD = d; best = { kind: 'player', obj: p, d }; }
   }
   for (const o of g.ents) {
     if (o === e || o.gone || o.hazard || o.owner || o.r > e.r * 0.6 || !inWater(o, S)) continue;
     const d = Math.hypot(o.x - home.x, o.y - home.y);
-    if (d < bestD) { bestD = d; best = { kind: 'ent', obj: o }; }
+    if (d < bestD) { bestD = d; best = { kind: 'ent', obj: o, d }; }
   }
-  if (!best) return;
-  e.prey = best;
-  e.mode = 'lunge';
-  e.modeT = EEL_LUNGE_SEC * rand(0.9, 1.1);
+  return best;
 }
 
 /** 땅 동물(턱 위)인지 */

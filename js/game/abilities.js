@@ -177,7 +177,7 @@ export function updateAbility(g, dt, R) {
 }
 
 /** 분체를 해치는 것: 내가 못 먹는 무는 상대 */
-const harmsClone = (g, e) => !e.gone && e.def.bite && !g.canEat(e) && !(e.scare > 0);
+const harmsClone = (g, e) => !e.gone && !e.tucked && e.def.bite && !g.canEat(e) && !(e.scare > 0);
 
 function nearestFood(g, c, R) {
   let best = null;
