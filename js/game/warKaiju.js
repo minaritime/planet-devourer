@@ -6,13 +6,14 @@
 import { KAIJU, SUCK, DIVE, WAVE } from '../data/war.js';
 import { clamp, damp } from '../util.js';
 import { mouthOf, spit } from './warShots.js';
+import { TITAN, headPoint, headAngleToward } from '../data/titanShape.js';
 
 /** 겨누는 쪽으로 얼굴을 돌리는 여유(몸 반지름 배) */
 const TURN_GAP = 0.6;
 const GAIT_PER_PX = 1 / 520;
 
 export function createKaiju(hp) {
-  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
+  return { x: 0, y: KAIJU.stand * KAIJU.r, vx: 0, face: 1, hp, safe: 0, stock: 0, rage: 0, spitT: 0, diveCool: 0, diveT: 0, diveK: 0, rise: 0, mouth: 0, act: 0, headA: 0, gait: 0, aim: { x: 1000, y: -300 }, sucking: false, under: false };
 }
 
 /** 마우스가 없을 때 겨눌 곳: 가장 가까운 탄, 없으면 가장 가까운 군대 */
@@ -85,6 +86,10 @@ export function updateKaiju(g, dt, input, onSwallow) {
   k.aim = aimScreen ? g.toWorld(aimScreen) : autoAim(g);
   const dx = k.aim.x - k.x;
   if (playing && Math.abs(dx) > TURN_GAP * R) k.face = dx > 0 ? 1 : -1;
+  // 고개를 겨눈 쪽으로 들거나 숙여 입이 흡입과 뱉기 방향을 향하게 한다
+  const [nx, ny] = headPoint(TITAN.neck, 0);
+  const wantHead = playing ? headAngleToward((k.aim.x - (k.x + k.face * nx * R)) * k.face, k.aim.y - (k.y + ny * R)) : 0;
+  k.headA = damp(k.headA, wantHead, TITAN.headTurn, dt);
 
   const wasSucking = k.sucking;
   k.sucking = playing && input.holding() && k.diveT <= 0;

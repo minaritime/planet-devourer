@@ -103,7 +103,7 @@ function kaiju(c, g) {
   c.globalAlpha = 1;
   c.scale(R, R);
   drawPlayer(c, g.spec.id, 4, {
-    t: g.time, ang: k.face > 0 ? 0 : Math.PI, speed: Math.min(0.6, Math.abs(k.vx) / KAIJU.walk * 0.6), mouth: k.mouth, act: k.act, grow: 1,
+    t: g.time, ang: k.face > 0 ? 0 : Math.PI, speed: Math.min(0.6, Math.abs(k.vx) / KAIJU.walk * 0.6), mouth: k.mouth, act: k.act, headA: k.headA, grow: 1,
     gait: k.gait, vy: 0, alt: 0, land: 0, air: 0,
   });
   c.restore();

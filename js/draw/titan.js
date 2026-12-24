@@ -4,6 +4,7 @@ import { FOOT_Y, monsterEye } from './monsterFish.js';
 import { turnAround, mouthInside, teethAlong } from './jaws.js';
 import { groundShadow, dust, capsule, part, foot, horn, alongSpine } from './kaiju.js';
 import { moveAmount, gaitHz } from '../data/gait.js';
+import { TITAN } from '../data/titanShape.js';
 
 /**
  * 아메바의 마지막 모습(나라): 두 발로 선 거대한 바다 괴수(사용자 결정 12/24 "웅장하고 거대한 괴수, 창작").
@@ -24,9 +25,9 @@ const smooth = (q) => q * q * (3 - 2 * q);
 const FRONT = [[0.85, -2.5], [1.05, -2.1], [1.2, -1.6], [1.08, -1.0], [0.78, -0.42], [0.25, -0.02]];
 /** 등줄기(목덜미에서 엉덩이까지). 결정 가시가 여기서 솟는다 */
 const BACK = [[0.02, -2.86], [-0.48, -2.45], [-0.85, -1.85], [-1.0, -1.15], [-0.95, -0.55]];
-/** 상체를 엉덩이를 축으로 앞으로 숙이는 각도 */
-const LEAN = 0.2;
-const HIP = [-0.15, -0.5];
+/** 상체를 엉덩이를 축으로 앞으로 숙인다(수치는 data/titanShape.js) */
+const LEAN = TITAN.lean;
+const HIP = TITAN.hip;
 
 /** 엉덩이에서 발목까지 두 마디. 무릎은 앞으로 꺾인다 */
 function kneeOf(hip, at) {
@@ -220,7 +221,12 @@ export function drawTitan(p, v) {
   });
   feet.push(leg(p, v, hipNear, ph, mv, false));
   body(() => {
+    p.c.save();
+    p.c.translate(...TITAN.neck);
+    p.c.rotate(v.headA ?? 0);
+    p.c.translate(-TITAN.neck[0], -TITAN.neck[1]);
     head(p, v);
+    p.c.restore();
     arm(p, v, [0.45, -2.05], false);
   });
   dust(p, v, feet);

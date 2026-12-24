@@ -4,6 +4,7 @@
  */
 import { ARENA, KAIJU, SHOTS, GRAVITY, SPIT, WAVE, BUILDING } from '../data/war.js';
 import { rand, clamp } from '../util.js';
+import { TITAN, headPoint } from '../data/titanShape.js';
 
 /** 탄도 미사일이 화면 위로 사라지는 높이 */
 const OFF_TOP = -ARENA.sky - 400;
@@ -24,7 +25,11 @@ export function touchesKaiju(k, x, y, r = 0) {
   return dx * dx + dy * dy < 1;
 }
 
-export const mouthOf = (k) => ({ x: k.x + k.face * KAIJU.mouth[0] * KAIJU.r, y: k.y + KAIJU.mouth[1] * KAIJU.r });
+/** 입 자리: 고개를 든 만큼 따라간다(data/titanShape.js) */
+export function mouthOf(k) {
+  const [x, y] = headPoint(TITAN.mouth, k.headA ?? 0);
+  return { x: k.x + k.face * x * KAIJU.r, y: k.y + y * KAIJU.r };
+}
 
 /** 그 자리 땅(또는 수면)의 높이 */
 export const groundAt = (x) => (x < ARENA.coast - 60 ? 0 : x > ARENA.coast + 60 ? -ARENA.land : -ARENA.land * ((x - ARENA.coast + 60) / 120));
