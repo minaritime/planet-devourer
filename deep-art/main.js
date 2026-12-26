@@ -1,11 +1,12 @@
 import { buildMesh, deform } from './rig.js';
 import { createPainter } from './gl.js';
-import { createFish, isBiting, poseOf, startLunge, stepFish } from './fish.js';
+import { BUILD, createFish, isBiting, poseOf, startLunge, stepFish } from './fish.js';
 import { drawBack, drawFront } from './backdrop.js';
 
 const VIEW_H = 1000;
-const WORLD_H = 1320;
-const PREY_COUNT = 7;
+const WORLD_H = 1500;
+const PREY_COUNT = 9;
+const BITE_REACH = { lunge: 105, swim: 60 };
 const IDLE_AFTER = 5;
 const WATER = [0.085, 0.165, 0.185];
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -26,18 +27,20 @@ async function loadArt(src) {
   return createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
 }
 
-async function loadRig() {
-  const response = await fetch('assets/fish.json');
-  if (!response.ok) throw new Error('물고기 뼈대 정보를 불러오지 못했습니다.');
-  return response.json();
+async function loadCreature(name) {
+  const [response, image] = await Promise.all([fetch(`assets/${name}.json`), loadArt(`assets/${name}.webp`)]);
+  if (!response.ok) throw new Error(`뼈대 정보를 불러오지 못했습니다: ${name}`);
+  return { rig: await response.json(), image };
 }
 
-function start(rig, images) {
+function start(kaiju, prey, images) {
   const layers = { back: $('back'), fish: $('fish'), front: $('front') };
   const back = layers.back.getContext('2d');
   const front = layers.front.getContext('2d');
-  const mesh = buildMesh(rig);
-  const painter = createPainter(layers.fish, images.fish, mesh);
+  const painter = createPainter(layers.fish);
+  const kaijuArt = painter.texture(kaiju.image);
+  const model = ({ rig }, texture, detail) => ({ rig, ...painter.model(buildMesh(rig, detail), texture) });
+  const models = { hero: model(kaiju, kaijuArt, 1), shade: model(kaiju, kaijuArt, 0.5), prey: model(prey, painter.texture(prey.image), 0.45) };
   let view = { w: 1778, h: VIEW_H };
   let world = { w: 2345, h: WORLD_H };
 
@@ -56,12 +59,12 @@ function start(rig, images) {
   addEventListener('resize', resize);
 
   const newPrey = (x = rand(0, world.w)) => createFish({
-    x, y: rand(200, world.h - 330), scale: rand(0.075, 0.12), speed: rand(110, 170), goal: null, side: Math.random() < 0.5 ? 1 : -1,
+    x, y: rand(200, world.h - 330), scale: rand(0.16, 0.3), speed: rand(110, 170), goal: null, side: Math.random() < 0.5 ? 1 : -1,
   });
-  const newShade = (i) => createFish({ x: rand(0, world.w), y: rand(250, 700), scale: 0.2 + i * 0.06, speed: 60, goal: null });
+  const newShade = (i) => createFish({ x: rand(0, world.w), y: rand(250, 700), scale: 0.17 + i * 0.05, speed: 60, goal: null, build: BUILD.giant });
   const state = {
     time: 0, cam: { x: 0, y: 0 }, bits: [], pointer: null, seen: -99, mouth: { x: 0, y: 0 }, paused: false,
-    hero: createFish({ x: world.w / 2, y: world.h * 0.47 }),
+    hero: createFish({ x: world.w / 2, y: world.h * 0.47, scale: 0.44, speed: 400, build: BUILD.giant }),
     prey: Array.from({ length: PREY_COUNT }, () => newPrey()), shades: [0, 1].map(newShade),
   };
 
@@ -85,9 +88,9 @@ function start(rig, images) {
     const idle = !state.pointer || state.time - state.seen > IDLE_AFTER;
     const unit = VIEW_H / innerHeight;
     const target = !idle ? { x: state.pointer.x * unit + state.cam.x, y: state.pointer.y * unit + state.cam.y } : p ?? state.hero;
-    if (idle && ahead && d < 170) state.hero = startLunge(state.hero);
-    const moved = stepFish(state.hero, target, ahead ? clamp(1.5 - d / 130, 0, 1) : 0, state.time, dt);
-    state.hero = { ...moved, x: clamp(moved.x, 60, world.w - 60), y: clamp(moved.y, 90, world.h - 190) };
+    if (idle && ahead && d < 250) state.hero = startLunge(state.hero);
+    const moved = stepFish(state.hero, target, ahead ? clamp(1.5 - d / 210, 0, 1) : 0, state.time, dt);
+    state.hero = { ...moved, x: clamp(moved.x, 60, world.w - 60), y: clamp(moved.y, 170, world.h - 260) };
   }
 
   function movePrey(dt) {
@@ -95,7 +98,7 @@ function start(rig, images) {
       const dx = fish.x - state.mouth.x;
       const dy = fish.y - state.mouth.y;
       const near = Math.hypot(dx, dy);
-      const scared = near < 230;
+      const scared = near < 270;
       const goal = scared ? null : wander(fish);
       const target = scared ? { x: clamp(fish.x + (dx / near) * 300, 40, world.w - 40), y: clamp(fish.y + (dy / near) * 300, 120, world.h - 250) } : goal;
       return { ...stepFish({ ...fish, speed: fish.speed * (scared ? 1.9 : 1) }, target, 0, state.time, dt), speed: fish.speed, goal };
@@ -108,7 +111,7 @@ function start(rig, images) {
 
   function eat() {
     const { p, d } = nearest();
-    const reach = isBiting(state.hero) ? 75 : 42;
+    const reach = isBiting(state.hero) ? BITE_REACH.lunge : BITE_REACH.swim;
     if (!p || d > reach || state.hero.gulp > 0) return;
     const scraps = Array.from({ length: 14 }, () => ({ x: p.x, y: p.y, vx: rand(-90, 90) + state.hero.vx * 0.3, vy: rand(-80, 60), r: rand(1.5, 5), life: rand(0.7, 1.6), spin: rand(0, 6) }));
     state.bits = [...state.bits, ...scraps];
@@ -128,21 +131,21 @@ function start(rig, images) {
     state.cam = { x: state.cam.x + (goX - state.cam.x) * ease, y: state.cam.y + (goY - state.cam.y) * ease };
   }
 
-  const paint = (fish, look, parallax = 1) => {
-    const tip = deform(rig, mesh, poseOf(fish));
-    painter.draw({ x: fish.x - state.cam.x * parallax, y: fish.y - state.cam.y * parallax, scale: fish.scale, water: WATER, ...look });
+  const paint = (model, fish, look, parallax = 1) => {
+    const tip = deform(model.rig, model.mesh, poseOf(fish));
+    painter.draw(model, { x: fish.x - state.cam.x * parallax, y: fish.y - state.cam.y * parallax, scale: fish.scale, water: WATER, ...look });
     return { x: fish.x + tip[0] * fish.scale, y: fish.y + tip[1] * fish.scale };
   };
 
   function render() {
     drawBack(back, images, world, state.cam, view, state.time);
     painter.begin(view);
-    for (const fish of state.shades) paint(fish, { fog: 0.86, light: 0.8, alpha: 0.75 }, 0.75);
-    for (const fish of state.prey) paint(fish, { fog: 0.18, light: 1.1 });
-    state.mouth = paint(state.hero, { light: 1.02 });
+    for (const fish of state.shades) paint(models.shade, fish, { fog: 0.86, light: 0.8, alpha: 0.75 }, 0.75);
+    for (const fish of state.prey) paint(models.prey, fish, { fog: 0.15, light: 0.95 });
+    state.mouth = paint(models.hero, state.hero, { light: 1 });
     front.clearRect(0, 0, view.w, view.h);
     for (const b of state.bits) {
-      front.fillStyle = `rgba(112,66,58,${Math.min(1, b.life) * 0.85})`;
+      front.fillStyle = `rgba(168,186,188,${Math.min(1, b.life) * 0.85})`;
       front.beginPath();
       front.ellipse(b.x - state.cam.x, b.y - state.cam.y, b.r, b.r * 0.55, b.spin + b.life, 0, Math.PI * 2);
       front.fill();
@@ -164,8 +167,8 @@ function start(rig, images) {
 }
 
 try {
-  const [rig, sea, rocks, fish] = await Promise.all([loadRig(), loadImage('assets/sea.webp'), loadImage('assets/rocks.webp'), loadArt('assets/fish.webp')]);
-  start(rig, { sea, rocks, fish });
+  const [kaiju, prey, sea, rocks] = await Promise.all([loadCreature('kaiju'), loadCreature('prey'), loadImage('assets/sea.webp'), loadImage('assets/rocks.webp')]);
+  start(kaiju, prey, { sea, rocks });
 } catch (error) {
   console.error(error);
   $('error').textContent = error.message;
