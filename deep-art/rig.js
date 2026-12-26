@@ -16,7 +16,9 @@ const LIVE = {
   light: [0.3, 0.25],    // 깊이로 꺾인 마디의 빛: 기운 쪽 밝기, 모로 서서 어두워짐
   wobble: [0.045, 0.03], // 세포 막의 출렁임
 };
-const MOUTH = { cols: 10, rows: 8 };
+const MOUTH = { cols: 10, rows: 8, throat: 0.3, lip: 0.45 };   // 목구멍 쪽은 어둡고 턱 가장자리는 밝다
+/** 입속 이빨: 위턱과 아래턱에 엇갈려 심고, 앞쪽은 송곳니처럼 길다. 뿌리는 턱 속에 묻혀 다물면 반대 턱 뒤로 숨는다 */
+const TEETH = { upper: 7, lower: 6, from: 0.14, to: 0.93, len: 0.2, width: 0.42, root: 0.35, hook: 0.3, fangFrom: 0.72, fang: 1.55, small: 0.55, smallBelow: 10 };
 const SPINE_NODES = 56;
 const FAR_FIN = { x: 74, y: -14, shade: 0.5, lag: 0.7 };
 const FIN = { swing: 0.27, fold: 0.16, whip: 0.0042, root: 26, free: 190 };
@@ -87,8 +89,24 @@ export function buildMesh(rig, detail = 1) {
     grid(MOUTH.cols, MOUTH.rows, (c, r) => {
       points.push({ part: 'mouth', along: c / MOUTH.cols, across: r / MOUTH.rows });
       uv.push(rig.patch[0] / aw, rig.patch[1] / ah);
-      shade.push(0.55 + (0.45 * c) / MOUTH.cols);
+      const lip = Math.abs((2 * r) / MOUTH.rows - 1);
+      shade.push((MOUTH.throat + (1 - MOUTH.throat) * (c / MOUTH.cols)) * (1 - MOUTH.lip / 2 + MOUTH.lip * lip));
     });
+  }
+  if (rig.jaw && rig.toothPatch) {
+    for (const upper of [true, false]) {
+      const n = upper ? TEETH.upper : TEETH.lower;
+      for (let k = 0; k < n; k++) {
+        const u = TEETH.from + ((TEETH.to - TEETH.from) * (k + (upper ? 0 : 0.5))) / (n - 0.5);
+        const base = points.length;
+        for (const corner of [0, 1, 2]) {
+          points.push({ part: 'tooth', upper, u, corner });
+          uv.push(rig.toothPatch[0] / aw, rig.toothPatch[1] / ah);
+          shade.push(corner === 2 ? 1.1 : 0.7);
+        }
+        index.push(base, base + 1, base + 2);
+      }
+    }
   }
   layer('lower', along, 34, { part: 'lower' });
   if (rig.layers.upper) layer('upper', 20, 24, { part: 'upper' });
@@ -160,6 +178,27 @@ function mouthPoint(rig, spine, p, open) {
   return { at: place(frame, 0, a[1] + (b[1] - a[1]) * p.across - lookup(rig.spine, x, 1)), lit: frame.lit };
 }
 
+const unit = ([x, y]) => { const d = Math.hypot(x, y) || 1; return [x / d, y / d]; };
+
+/** 이빨 한 개(삼각형의 뿌리 둘과 끝). 턱 가장자리에서 입 안쪽으로 뻗고 끝은 목구멍 쪽으로 조금 휜다 */
+function toothPoint(rig, spine, p, open) {
+  const x = rig.hinge[0] + rig.mouthReach * p.u;
+  const y = lookup(rig.split, x, 1);
+  const e = jawPoint(rig, x, y, p.upper, open);
+  const inward = jawPoint(rig, x, y + (p.upper ? 1 : -1), p.upper, open);
+  const ahead = jawPoint(rig, x + 1, lookup(rig.split, x + 1, 1), p.upper, open);
+  const [dx, dy] = unit([inward[0] - e[0], inward[1] - e[1]]);
+  const [tx, ty] = unit([ahead[0] - e[0], ahead[1] - e[1]]);
+  const len = rig.mouthReach * TEETH.len * (p.u > TEETH.fangFrom ? TEETH.fang : 1)
+    * (rig.stage && rig.stage < TEETH.smallBelow ? TEETH.small : 1);
+  const half = (len * TEETH.width) / 2;
+  const [along, out] = p.corner === 2 ? [-half * TEETH.hook * 2, len] : [p.corner === 0 ? -half : half, -len * TEETH.root];
+  const qx = e[0] + tx * along + dx * out;
+  const qy = e[1] + ty * along + dy * out;
+  const frame = frameAt(rig, spine, qx);
+  return { at: place(frame, 0, qy - lookup(rig.spine, qx, 1)), lit: frame.lit };
+}
+
 /** 가슴지느러미(따로 오린 것): 어깨는 붙어 있고 끝으로 갈수록 늦게 따라오며 젓고, 멈출 때 앞으로 편다 */
 function finPoint(rig, frame, p, pose) {
   const far = p.part === 'farFin';
@@ -213,6 +252,7 @@ export function deform(rig, mesh, pose) {
   const shoulder = rig.finPivot && frameAt(rig, spine, rig.finPivot[0]);
   mesh.points.forEach((p, i) => {
     const q = p.part === 'mouth' ? mouthPoint(rig, spine, p, pose.open)
+      : p.part === 'tooth' ? toothPoint(rig, spine, p, pose.open)
       : p.part === 'fin' || p.part === 'farFin' ? finPoint(rig, shoulder, p, pose) : bodyPoint(rig, spine, p, pose, style);
     mesh.out[i * 2] = q.at[0];
     mesh.out[i * 2 + 1] = q.at[1];

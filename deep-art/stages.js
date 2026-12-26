@@ -101,7 +101,7 @@ function start(stages, numbers) {
 
   let last = performance.now();
   const frame = (now) => {
-    swimAll(Math.min(0.04, (now - last) / 1000));
+    if (FIXED_OPEN === null) swimAll(Math.min(0.04, (now - last) / 1000));
     last = now;
     render();
     requestAnimationFrame(frame);
