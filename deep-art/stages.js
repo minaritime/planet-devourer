@@ -1,6 +1,7 @@
 /** 진화 30단계 도감: 오린 원화가 칸마다 제자리에서 헤엄친다 */
 import { buildMesh, deform } from './rig.js';
 import { createPainter } from './gl.js';
+import { BUILD, createFish, poseOf, startLunge, stepFish } from './fish.js';
 import { STAGE_COUNT, loadFinal, loadStage } from './stageArt.js';
 
 const params = new URLSearchParams(location.search);
@@ -8,7 +9,8 @@ const PICK = (params.get('pick') ?? '').split(',').map(Number).filter((n) => Num
 const FIXED_OPEN = params.has('open') ? Number(params.get('open')) : null;
 const COLS = PICK.length ? Math.min(3, PICK.length) : 8;
 const ROWS = PICK.length ? Math.ceil(PICK.length / COLS) : 4;
-const JAW_BEAT = 1.1;       // 입을 여닫는 빠르기
+const ROAM = { x: 520, y: 160, every: [1.6, 4.2], lunge: 0.22 };  // 칸마다 보이지 않는 바다에서 돌아다니는 범위와 덮치기 확률
+const GIANT_FROM = 16;
 const VIEW_H = 1000;
 const FILL = 0.84;            // 칸 너비 중 그림이 차지하는 몫
 const LABEL_H = 34;
@@ -26,8 +28,26 @@ function start(stages, numbers) {
   const back = layers.back.getContext('2d');
   const front = layers.front.getContext('2d');
   const painter = createPainter(layers.fish);
-  const models = stages.map(({ rig, image }) => ({ rig, ...painter.model(buildMesh(rig, 0.6), painter.texture(image)) }));
+  const models = stages.map(({ rig, image }) => ({ rig, ...painter.model(buildMesh(rig, 1), painter.texture(image)) }));
   let view = { w: 1778, h: VIEW_H };
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const roam = () => ({ x: rand(-ROAM.x, ROAM.x), y: rand(-ROAM.y, ROAM.y), at: rand(...ROAM.every) });
+  let fishes = numbers.map((n, i) => ({
+    fish: createFish({ speed: 320, phase: i * 1.7, build: n >= GIANT_FROM ? BUILD.giant : BUILD.small }),
+    goal: roam(),
+  }));
+  let clock = 0;
+
+  /** 칸의 물고기를 정해진 곳으로 헤엄치게 하고, 가끔 새 곳을 고르거나 덮친다 */
+  function swimAll(dt) {
+    clock += dt;
+    fishes = fishes.map(({ fish, goal }) => {
+      const due = goal.at <= 0;
+      const next = due ? roam() : { ...goal, at: goal.at - dt };
+      const ready = due && Math.random() < ROAM.lunge ? startLunge(fish) : fish;
+      return { fish: stepFish(ready, next, 0, clock, dt), goal: next };
+    });
+  }
 
   const resize = () => {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -60,7 +80,7 @@ function start(stages, numbers) {
     }
   }
 
-  function render(time) {
+  function render() {
     const cell = layout(view);
     drawCells(cell);
     painter.begin(view);
@@ -68,23 +88,26 @@ function start(stages, numbers) {
       const { rig } = model;
       const c = cell(i);
       const scale = Math.min((c.w * FILL) / rig.w, ((c.h - LABEL_H) * 0.8) / rig.h);
-      const open = FIXED_OPEN ?? Math.max(-0.2, Math.sin(time * JAW_BEAT + i * 0.7));
-      const pose = { phase: time * 3.2 + i, swim: 0.6, open, pitchAt: () => 0, faceAt: () => 1 };
+      const { fish } = fishes[i];
+      const pose = { ...poseOf(fish), ...(FIXED_OPEN === null ? {} : { open: FIXED_OPEN }) };
       deform(rig, model.mesh, pose);
       const pivotX = rig.w * (1 - rig.pivot);
       const pivotY = rig.spine.reduce((best, k) => (Math.abs(k[0] - pivotX) < Math.abs(best[0] - pivotX) ? k : best))[1];
-      const x = c.x + c.w / 2 + (pivotX - rig.w / 2) * scale;
+      const x = c.x + c.w / 2 + (pivotX - rig.w / 2) * scale * fish.face;
       const y = c.y + (c.h - LABEL_H) / 2 + (pivotY - rig.h / 2) * scale;
       painter.draw(model, { x, y, scale, water: WATER });
     });
   }
 
+  let last = performance.now();
   const frame = (now) => {
-    render(now / 1000);
+    swimAll(Math.min(0.04, (now - last) / 1000));
+    last = now;
+    render();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  if (params.has('test')) window.__stages = { render };
+  if (params.has('test')) window.__stages = { render, swimAll, fishes: () => fishes };
 }
 
 try {

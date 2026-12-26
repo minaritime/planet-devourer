@@ -1,7 +1,7 @@
 /** 휜 원화를 찍는 최소한의 WebGL2 화면 */
 const VERT = `#version 300 es
-in vec2 pos; in vec2 uv; in float shade; uniform vec2 at; uniform vec2 view; uniform float scale; out vec2 vUv; out float vY; out float vShade;
-void main(){ vShade = shade; vec2 p = at + pos * scale; vUv = uv; vY = p.y / view.y;
+in vec2 pos; in vec2 uv; in float shade; in float flex; uniform vec2 at; uniform vec2 view; uniform float scale; out vec2 vUv; out float vY; out float vShade;
+void main(){ vShade = shade * flex; vec2 p = at + pos * scale; vUv = uv; vY = p.y / view.y;
 gl_Position = vec4(p.x / view.x * 2. - 1., 1. - p.y / view.y * 2., 0., 1.); }`;
 const FRAG = `#version 300 es
 precision mediump float;
@@ -61,9 +61,10 @@ export function createPainter(canvas) {
       attribute('uv', 2, mesh.uv, gl.STATIC_DRAW);
       attribute('shade', 1, mesh.shade, gl.STATIC_DRAW);
       const positions = attribute('pos', 2, mesh.out, gl.DYNAMIC_DRAW);
+      const lights = attribute('flex', 1, mesh.flex, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.index, gl.STATIC_DRAW);
-      return { vao, positions, mesh, texture };
+      return { vao, positions, lights, mesh, texture };
     },
     begin(view) {
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -76,6 +77,8 @@ export function createPainter(canvas) {
       gl.bindTexture(gl.TEXTURE_2D, model.texture);
       gl.bindBuffer(gl.ARRAY_BUFFER, model.positions);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, model.mesh.out);
+      gl.bindBuffer(gl.ARRAY_BUFFER, model.lights);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, model.mesh.flex);
       gl.uniform2f(loc.at, x, y);
       gl.uniform1f(loc.scale, scale);
       gl.uniform1f(loc.fog, fog);
