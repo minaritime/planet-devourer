@@ -210,7 +210,8 @@ export function updateWaves(g, dt, damage) {
     w.x += step;
     w.went += Math.abs(step);
     w.k = Math.min(1, w.went / 500) * (1 - Math.max(0, (w.went - WAVE.reach * 0.75) / (WAVE.reach * 0.25)));
-    const front = (x) => (w.dir > 0 ? x <= w.x : x >= w.x);
+    // 해일이 시작한 자리(괴수 몸 가운데)와 지금 앞머리 사이만 친다. 등 뒤는 치지 않는다
+    const front = (x) => (w.dir > 0 ? x >= w.from && x <= w.x : x <= w.from && x >= w.x);
     for (const u of g.units) {
       if (u.dead || w.hit.has(u) || !front(u.x)) continue;
       if (u.def.where === 'air' && u.y < -WAVE.height * KAIJU.r * 2.2) continue;

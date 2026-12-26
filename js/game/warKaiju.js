@@ -146,7 +146,7 @@ export function updateKaiju(g, dt, input, onSwallow) {
   }
   if (playing && act.wave && k.rage >= WAVE.rage && !k.under) {
     k.rage = 0;
-    g.waves.push({ x: k.x + k.face * R * 1.5, dir: k.face, went: 0, k: 0, hit: new Set() });
+    g.waves.push({ x: k.x + k.face * R * 1.5, from: k.x, dir: k.face, went: 0, k: 0, hit: new Set() });
     g.shake = 1;
     g.sound.wave?.();
   }
