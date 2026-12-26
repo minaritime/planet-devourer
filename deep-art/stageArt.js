@@ -10,10 +10,16 @@ async function loadArt(src) {
   return createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
 }
 
-export async function loadStage(stage) {
-  if (!Number.isInteger(stage) || stage < 1 || stage > STAGE_COUNT) throw new Error(`없는 단계입니다: ${stage}`);
-  const base = `assets/stages/${pad(stage)}`;
+async function loadRig(base, label) {
   const [response, image] = await Promise.all([fetch(`${base}.json`), loadArt(`${base}.webp`)]);
-  if (!response.ok) throw new Error(`뼈대 정보를 불러오지 못했습니다: ${stage}단계`);
+  if (!response.ok) throw new Error(`뼈대 정보를 불러오지 못했습니다: ${label}`);
   return { rig: await response.json(), image };
 }
+
+export function loadStage(stage) {
+  if (!Number.isInteger(stage) || stage < 1 || stage > STAGE_COUNT) throw new Error(`없는 단계입니다: ${stage}`);
+  return loadRig(`assets/stages/${pad(stage)}`, `${stage}단계`);
+}
+
+/** 침몰선 속 생명체를 먹은 뒤의 최종 모습(갑옷 바다룡) */
+export const loadFinal = () => loadRig('assets/kaiju', '최종 모습');
