@@ -2,12 +2,16 @@ import { buildMesh, deform } from './rig.js';
 import { createPainter } from './gl.js';
 import { BUILD, createFish, isBiting, poseOf, startLunge, stepFish } from './fish.js';
 import { drawBack, drawFront } from './backdrop.js';
+import { STAGE_COUNT, loadStage } from './stageArt.js';
 
 const VIEW_H = 1000;
 const WORLD_H = 1500;
 const PREY_COUNT = 9;
 const BITE_REACH = { lunge: 105, swim: 60 };
 const IDLE_AFTER = 5;
+const KAIJU_SCALE = 0.44;
+const STAGE_LENGTH = 760;     // ?stage=N 으로 단계 원화를 쓸 때 화면에서의 몸길이
+const GIANT_FROM = 16;        // 이 단계부터 묵직하게 움직인다
 const WATER = [0.085, 0.165, 0.185];
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -33,7 +37,7 @@ async function loadCreature(name) {
   return { rig: await response.json(), image };
 }
 
-function start(kaiju, prey, images) {
+function start(kaiju, prey, images, stage) {
   const layers = { back: $('back'), fish: $('fish'), front: $('front') };
   const back = layers.back.getContext('2d');
   const front = layers.front.getContext('2d');
@@ -64,7 +68,11 @@ function start(kaiju, prey, images) {
   const newShade = (i) => createFish({ x: rand(0, world.w), y: rand(250, 700), scale: 0.17 + i * 0.05, speed: 60, goal: null, build: BUILD.giant });
   const state = {
     time: 0, cam: { x: 0, y: 0 }, bits: [], pointer: null, seen: -99, mouth: { x: 0, y: 0 }, paused: false,
-    hero: createFish({ x: world.w / 2, y: world.h * 0.47, scale: 0.44, speed: 400, build: BUILD.giant }),
+    hero: createFish({
+      x: world.w / 2, y: world.h * 0.47, speed: 400,
+      scale: stage ? STAGE_LENGTH / kaiju.rig.w : KAIJU_SCALE,
+      build: !stage || stage >= GIANT_FROM ? BUILD.giant : BUILD.small,
+    }),
     prey: Array.from({ length: PREY_COUNT }, () => newPrey()), shades: [0, 1].map(newShade),
   };
 
@@ -167,8 +175,11 @@ function start(kaiju, prey, images) {
 }
 
 try {
-  const [kaiju, prey, sea, rocks] = await Promise.all([loadCreature('kaiju'), loadCreature('prey'), loadImage('assets/sea.webp'), loadImage('assets/rocks.webp')]);
-  start(kaiju, prey, { sea, rocks });
+  const asked = Number(new URLSearchParams(location.search).get('stage'));
+  const stage = Number.isInteger(asked) && asked >= 1 && asked <= STAGE_COUNT ? asked : 0;
+  const hero = stage ? loadStage(stage) : loadCreature('kaiju');
+  const [kaiju, prey, sea, rocks] = await Promise.all([hero, loadCreature('prey'), loadImage('assets/sea.webp'), loadImage('assets/rocks.webp')]);
+  start(kaiju, prey, { sea, rocks }, stage);
 } catch (error) {
   console.error(error);
   $('error').textContent = error.message;
