@@ -55,7 +55,7 @@ export const BASE_HITS = 4;          // 인간 무기에 버티는 횟수(가시
 export const HEAL_AFTER = 5;         // 이만큼(초) 안 맞으면 한 번씩 아문다
 export const NEED = 4;               // 같은 크기 먹이로 이만큼 먹으면 진화
 export const SPEED_BL = 3.4;         // 기본 빠르기(초당 몸길이)
-export const VIEW_BL = 9;            // 화면 높이 = 몸길이의 이만큼
+export const VIEW_BL = 6.5;          // 화면 높이 = 몸길이의 이만큼
 export const BAND = 60;              // stage 의 먹이는 대략 수면에서 몸길이 BAND 배 깊이에 산다
 
 /**

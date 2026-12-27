@@ -16,10 +16,14 @@ const HUNT_PACE = 0.92;        // 포식자는 내 기본 빠르기보다 조금
 const FLEE_PACE = 0.85;
 const DRIFT_SPEED = 0.3;       // 떠다니는 것들의 빠르기(초당 몸길이)
 const WEIGHT = { prey: 3, near: 1.3, far: 0.7 };
+// 지나가는 거인: 나보다 6~8단계 위(15~40배) 생물이 가끔 화면을 가로지른다. 나를 노리지 않지만 입 앞에 있으면 삼킨다
+const PASS = { stages: [6, 8], first: [5, 10], every: [14, 28], pace: 1.1, spread: 0.4, gulp: 0.06 };
 const rand = (a, b) => a + Math.random() * (b - a);
 let nextId = 1;
 
+export const isPasser = (c) => c.mode === 'pass';
 export const isThreat = (c, player) => {
+  if (isPasser(c)) return false;
   const ratio = c.size / player.size;
   return !c.type.drift && !c.type.gentle && ratio >= HUNTS[0] && ratio <= HUNTS[1] && !(player.ab.scare && ratio < 3);
 };
@@ -61,11 +65,31 @@ function spawnOne(cam, player, anywhere) {
   return anywhere && close && isThreat(c, player) ? null : c;
 }
 
+export const nextPassAt = (time, first = false) => time + rand(...(first ? PASS.first : PASS.every));
+
+/** 화면 한쪽 밖에서 거인 하나를 들여보낸다. 내 단계보다 큰 생물이 없으면 null */
+export function sendPasser(player, cam) {
+  const pool = CREATURES.filter((t) => t.stage >= player.stage + PASS.stages[0] && t.stage <= player.stage + PASS.stages[1]);
+  if (!pool.length) return null;
+  const type = pool[Math.floor(Math.random() * pool.length)];
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const c = createCreature(type, cam.x, player.y);
+  const at = keepInSea(cam.x - dir * (cam.w / 2 + c.size * 0.55), player.y + rand(-1, 1) * cam.h * PASS.spread, c.size);
+  const base = player.speed * PASS.pace;
+  return {
+    ...c, ...at, side: dir, face: dir, vx: dir * base, base, speed: base,
+    mode: 'pass', passing: dir, goal: { x: at.x + dir * (cam.w + c.size * 4), y: at.y },
+  };
+}
+
+/** 지나가는 거인이 화면 반대쪽으로 다 빠져나갔나 */
+const passed = (c, cam) => (c.x - cam.x) * c.passing > cam.w / 2 + c.size * 0.7;
+
 /** 멀어진 생물을 치우고 모자란 만큼 새로 둔다 */
 export function tendPopulation(creatures, player, cam, anywhere = false) {
   const stage = Math.min(player.stage, 31);
-  const kept = creatures.filter((c) => Math.abs(c.x - cam.x) < cam.w * LEAVE * 0.5 && Math.abs(c.y - cam.y) < cam.h * LEAVE * 0.5
-    && c.type.stage >= stage + RANGE[0] - 2);
+  const kept = creatures.filter((c) => (isPasser(c) ? !passed(c, cam) : Math.abs(c.x - cam.x) < cam.w * LEAVE * 0.5 && Math.abs(c.y - cam.y) < cam.h * LEAVE * 0.5
+    && c.type.stage >= stage + RANGE[0] - 2));
   const want = POPULATION - kept.length;
   const tries = anywhere ? want * 8 : Math.min(want, SPAWN_PER_FRAME) * 3;
   const added = [];
@@ -113,6 +137,10 @@ function plan(c, player, dist, ctx) {
 
 /** 생물 하나를 한 걸음. ctx = { dt, time, hidden(먹물 속), sight(어둠에 따른 눈), lure(빛 미끼 자리) } */
 function stepCreature(c, player, ctx) {
+  if (isPasser(c)) {
+    const moved = swimToward(c, c.goal, 1, ctx.time, ctx.dt);
+    return { ...moved, ...keepInSea(moved.x, moved.y, c.size), speed: c.base };
+  }
   const dist = Math.hypot(player.x - c.x, player.y - c.y);
   const held = c.freeze > 0 || c.stun > 0;
   const mind = held ? { mode: 'rest', modeLeft: REST } : nextMode(c, player, dist, ctx);
@@ -144,6 +172,7 @@ export function findMeal(creatures, mouth, player, biting) {
 export function findKiller(creatures, mouths, player) {
   return creatures.find((c) => {
     const tip = mouths.get(c.id);
+    if (tip && isPasser(c)) return Math.hypot(tip.x - player.x, tip.y - player.y) < c.size * PASS.gulp + player.size * 0.3;
     if (!tip || c.stun > 0 || c.freeze > 0 || !isThreat(c, player)) return false;
     const reach = player.size * 0.32 + (isBiting(c) ? c.size * 0.06 : 0);
     return Math.hypot(tip.x - player.x, tip.y - player.y) < reach;

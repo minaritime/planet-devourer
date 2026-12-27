@@ -7,6 +7,7 @@ import { shownDepth } from './world.js';
 import { drawScenery, screenOf, waterColor } from './scenery.js';
 import { drawBits, drawDarkness, drawFlash, drawInk, drawRipples, drawRoars, drawWeapons, drawWounds } from './overlay.js';
 import { shipPose } from './ship.js';
+import { GIANT_LOOK, createBackdrop, stepBackdrop } from './backdrop.js';
 
 export const VIEW_H = 1000;
 const DETAIL = { other: 0.45, hero: 1 };
@@ -38,6 +39,7 @@ export function createRenderer(layers, arts, flats) {
   let view = { w: 1778, h: VIEW_H };
   let last = null;
   let shift = { x: 0, y: 0 };
+  let backdrop = createBackdrop();
 
   function resize() {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -59,6 +61,14 @@ export function createRenderer(layers, arts, flats) {
     const water = waterColor(shownDepth(Math.max(0, fish.y))).map((v) => v / 255);
     painter.draw(model, { x, y, scale: k * cam.ppm, water, ...look });
     return { at: [x, y], scale: k * cam.ppm, mouth: { x: fish.x + tip[0] * k, y: fish.y + tip[1] * k } };
+  }
+
+  /** 멀리 지나가는 배경 거인(화면 단위, 물빛에 흐리게) */
+  function paintGiant(giant, cam) {
+    const model = modelOf(giant.art, DETAIL.other);
+    deform(model.rig, model.mesh, poseOf(giant));
+    const water = waterColor(shownDepth(Math.max(0, cam.y))).map((v) => v / 255);
+    painter.draw(model, { x: giant.x + view.w / 2, y: giant.y + view.h / 2, scale: giant.size / model.rig.w, water, ...GIANT_LOOK });
   }
 
   function lightsOf(state, toScreen, ppm, heroMouth) {
@@ -90,6 +100,8 @@ export function createRenderer(layers, arts, flats) {
     back.clearRect(0, 0, view.w, view.h);
     drawScenery(back, { cam, view, time, ship, humans: state.humans, shift, flats });
     painter.begin(view);
+    backdrop = stepBackdrop(backdrop, { time, stage: player.stage, shift, view });
+    if (backdrop.giant) paintGiant(backdrop.giant, cam);
     const mouths = new Map();
     const shown = creatures.filter((c) => visible(cam, c)).sort((a, b) => b.size - a.size);
     for (const c of shown) {

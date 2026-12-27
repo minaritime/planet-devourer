@@ -3,7 +3,7 @@ import { isBiting, startLunge } from '../deep-art/fish.js';
 import { STAGE_COUNT, loadFinal, loadStage } from '../deep-art/stageArt.js';
 import { FINAL_STAGE, STAGES, VIEW_BL, WORLD } from './data.js';
 import { clamp, darkness, shownDepth } from './world.js';
-import { findKiller, findMeal, freezeNear, stepCreatures, stunHit, tendPopulation } from './creatures.js';
+import { findKiller, findMeal, freezeNear, isPasser, nextPassAt, sendPasser, stepCreatures, stunHit, tendPopulation } from './creatures.js';
 import { INK, ROAR, becomeStage, canEvolve, createPlayer, fed, hurt, stepPlayer } from './player.js';
 import { biteHumans, createHumans, stepHumans } from './humans.js';
 import { createShip, stepShip } from './ship.js';
@@ -13,7 +13,7 @@ import { clearSave, loadSave, writeSave } from './save.js';
 import { loadAbyssArt } from './art.js';
 
 const SAVE_EVERY = 5;
-const CAMERA = { follow: 2.6, zoom: 1.5, lead: 0.3, sky: 0.22 };
+const CAMERA = { follow: 2.6, zoom: 1.5, look: 0.14, sky: 0.22 };   // look: 바라보는 쪽으로 화면 크기의 이만큼 앞서 본다
 const KEY_AIM = 3;               // 방향 키로 갈 때 몸길이 이만큼 앞을 노린다
 const MOVE_KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const HARM_KEPT_AFTER_DEATH = 0.5;
@@ -46,7 +46,7 @@ function start(arts) {
     const world = {
       time: 0, player, creatures: [], humans: createHumans(save?.harm ?? 0), ship: createShip(save?.done ?? false),
       cam: cameraFor(player, renderer.view()), bits: [], inks: [], roars: [], hurtFlash: 0, evolveFlash: 0,
-      mouths: new Map(), mouth: { x: player.x, y: player.y }, bossMouth: null, paused: false, over: null, savedAt: 0,
+      mouths: new Map(), mouth: { x: player.x, y: player.y }, bossMouth: null, paused: false, over: null, savedAt: 0, passAt: nextPassAt(0, true),
     };
     return { ...world, creatures: tendPopulation([], player, world.cam, true) };
   }
@@ -157,6 +157,13 @@ function start(arts) {
     }
   }
 
+  /** 때가 되면 거인 하나가 화면을 가로지른다(한 번에 하나) */
+  function sendGiant() {
+    if (s.time < s.passAt) return;
+    const passer = s.creatures.some(isPasser) ? null : sendPasser(s.player, s.cam);
+    s = { ...s, creatures: passer ? [...s.creatures, passer] : s.creatures, passAt: nextPassAt(s.time) };
+  }
+
   function moveCamera(dt) {
     const view = renderer.view();
     const { player, cam } = s;
@@ -164,9 +171,10 @@ function start(arts) {
     const ppm = Math.exp(Math.log(cam.ppm) + (Math.log(goal) - Math.log(cam.ppm)) * (1 - Math.exp(-CAMERA.zoom * dt)));
     const h = VIEW_H / ppm;
     const ease = 1 - Math.exp(-CAMERA.follow * dt);
-    const x = cam.x + (player.x + player.vx * CAMERA.lead - cam.x) * ease;
-    const y = Math.max(h * (0.5 - CAMERA.sky), cam.y + (player.y + player.vy * CAMERA.lead - cam.y) * ease);
-    s = { ...s, cam: { x, y, ppm, w: view.w / ppm, h } };
+    const w = view.w / ppm;
+    const x = cam.x + (player.x + player.face * Math.cos(player.pitch) * w * CAMERA.look - cam.x) * ease;
+    const y = Math.max(h * (0.5 - CAMERA.sky), cam.y + (player.y + Math.sin(player.pitch) * h * CAMERA.look - cam.y) * ease);
+    s = { ...s, cam: { x, y, ppm, w, h } };
   }
 
   function decay(dt) {
@@ -188,6 +196,7 @@ function start(arts) {
     const lure = { x: s.mouth.x + player.side * player.size * 0.25, y: s.mouth.y - player.size * 0.15 };
     s = { ...s, player: stepPlayer(player, aim(), eagerness(), s.time, dt) };
     s = { ...s, creatures: tendPopulation(stepCreatures(s.creatures, s.player, { dt, time: s.time, hidden, sight, lure }), s.player, s.cam) };
+    sendGiant();
     eat();
     const people = stepHumans(s.humans, s.player, s.cam, s.time, dt);
     s = { ...s, humans: people.humans };
