@@ -108,7 +108,7 @@ function plan(c, player, dist, ctx) {
   }
   if (c.mode === 'lured') return { target: ctx.lure, speed: c.base * 0.5, eager: 0 };
   if (c.type.ambush) return { target: c, speed: c.base, eager: 0 };
-  return { target: c.goal, speed: c.base * (c.type.drift ? 1 : 0.55), eager: 0 };
+  return { target: c.goal ?? c, speed: c.base * (c.type.drift ? 1 : 0.55), eager: 0 };
 }
 
 /** 생물 하나를 한 걸음. ctx = { dt, time, hidden(먹물 속), sight(어둠에 따른 눈), lure(빛 미끼 자리) } */

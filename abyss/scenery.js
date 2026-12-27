@@ -18,7 +18,7 @@ export function waterColor(depth) {
 
 export const screenOf = (cam, view) => (x, y) => [(x - cam.x) * cam.ppm + view.w / 2, (y - cam.y) * cam.ppm + view.h / 2];
 
-function drawWater(c, cam, view) {
+function drawWater(c, cam, view, shift) {
   const top = cam.y - cam.h / 2;
   const fill = c.createLinearGradient(0, 0, 0, view.h);
   for (let i = 0; i <= 4; i++) fill.addColorStop(i / 4, rgb(waterColor(shownDepth(Math.max(0, top + (cam.h * i) / 4)))));
@@ -30,7 +30,7 @@ function drawWater(c, cam, view) {
   c.globalAlpha = (1 - depth / 170) * 0.035;
   c.fillStyle = '#d9eef2';
   for (let i = 0; i < 6; i++) {
-    const x = ((i * 397) % view.w) - cam.x * cam.ppm * 0.02 % 300;
+    const x = (i * 397) % view.w - ((shift.x * 0.02) % 300);
     c.beginPath();
     c.moveTo(x, 0);
     c.lineTo(x + 60 + i * 9, 0);
@@ -158,7 +158,7 @@ function drawUnit(c, u, toScreen, ppm, time, view, art) {
 /** 뒤 배경 전부. shift 는 부스러기가 카메라를 따라 밀리는 양(화면 단위) */
 export function drawScenery(c, { cam, view, time, ship, humans, shift, flats }) {
   const toScreen = screenOf(cam, view);
-  drawWater(c, cam, view);
+  drawWater(c, cam, view, shift);
   drawSky(c, toScreen(0, 0)[1], view, time);
   drawSnow(c, view, shift);
   drawFloor(c, cam, view, toScreen);

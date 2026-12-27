@@ -33,6 +33,8 @@ export function createRenderer(layers, arts, flats) {
     }
     return cache.get(id);
   };
+  // 처음 보일 때 짓느라 끊기지 않게 모든 모양을 미리 지어 둔다(진화 그림은 주인공용, 나머지는 먹이용)
+  for (const key of arts.keys()) modelOf(key, typeof key === 'number' ? DETAIL.hero : DETAIL.other);
   let view = { w: 1778, h: VIEW_H };
   let last = null;
   let shift = { x: 0, y: 0 };

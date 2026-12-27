@@ -260,11 +260,12 @@ function start(arts) {
   $('menu').hidden = false;
 
   let last = performance.now();
+  // 다음 프레임을 먼저 걸어 두어, 한 프레임에서 오류가 나도 게임이 멈추지 않는다
   const frame = (now) => {
+    requestAnimationFrame(frame);
     const dt = Math.min(0.04, (now - last) / 1000);
     last = now;
     if (s && !s.paused) { update(dt); render(); }
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
