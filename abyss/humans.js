@@ -1,5 +1,5 @@
 /** 인간: 경계도(본 몫 + 해친 몫), 배와 잠수부, 해경과 군대의 무기 */
-import { ALERT, FORCES, HUMANS, NAVY_COLORS, NOTICE_FROM } from './data.js';
+import { ALERT, FORCES, HUMANS, NAVY_HUES, NOTICE_FROM } from './data.js';
 import { shownDepth } from './world.js';
 
 const CIVIL = ['diver', 'diver', 'boat', 'fishing', 'rsub'];
@@ -26,7 +26,7 @@ function newUnit(kind, x, force, navy) {
   const y = def.surface ? def.size * 0.012 : rand(...def.depth);
   return {
     id: nextId++, kind, def, x, y, dir: Math.random() < 0.5 ? 1 : -1, hp: Math.max(1, Math.round(def.size / 6)),
-    cool: rand(0.5, 2), cool2: rand(1, 3), bite: 0, sink: -1, force, color: navy ? pick(NAVY_COLORS) : null, slot: rand(-1, 1),
+    cool: rand(0.5, 2), cool2: rand(1, 3), bite: 0, sink: -1, force, color: navy ? pick(NAVY_HUES) : null, slot: rand(-1, 1),
   };
 }
 

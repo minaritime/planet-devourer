@@ -12,8 +12,8 @@ const TILT = -0.09;
 /** 배의 자리와 기운 각도, 부술 벽의 자리 */
 export function shipPose() {
   const bottom = floorAt(SHIP.x);
-  const y = bottom - SHIP.height * 0.38;
-  const [wx, wy] = [-SHIP.length * 0.16, -SHIP.height * 0.12];
+  const y = bottom - SHIP.height * 0.42;
+  const [wx, wy] = [SHIP.length * SHIP.wall[0], SHIP.height * SHIP.wall[1]];
   const wall = { x: SHIP.x + wx * Math.cos(TILT) - wy * Math.sin(TILT), y: y + wx * Math.sin(TILT) + wy * Math.cos(TILT) };
   return { x: SHIP.x, y, tilt: TILT, wall };
 }

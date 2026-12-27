@@ -1,4 +1,4 @@
-/** 뒤 배경: 물빛, 수면과 하늘, 떠다니는 부스러기, 바닥, 침몰선, 인간의 배(원화가 오기 전 임시 그림) */
+/** 뒤 배경: 물빛, 수면과 하늘, 떠다니는 부스러기, 바닥, 침몰선, 인간의 배 */
 import { SHIP, WORLD } from './data.js';
 import { floorAt, lerp, shownDepth } from './world.js';
 import { shipPose } from './ship.js';
@@ -94,132 +94,74 @@ function drawFloor(c, cam, view, toScreen) {
   }
 }
 
-function drawShip(c, ship, toScreen, ppm, time) {
+const onScreen = (x, y, r, view) => x > -r && x < view.w + r && y > -r && y < view.h + r;
+
+/** 금 간 철판: 벽이 약해질수록 금이 늘고, 부서지면 시커먼 구멍 */
+function drawWall(c, ship, x, y, H) {
+  if (ship.wall <= 0) {
+    c.fillStyle = '#030304';
+    c.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = H * (0.16 + 0.022 * Math.sin(i * 2.7) + 0.014 * Math.sin(i * 5.3));
+      c.lineTo(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fill();
+    return;
+  }
+  c.strokeStyle = 'rgba(20,16,12,0.85)';
+  c.lineWidth = Math.max(1.2, H * 0.012);
+  for (let k = ship.wall; k < 3; k++) {
+    const turn = k * 2.1;
+    c.beginPath();
+    c.moveTo(x, y);
+    for (let j = 1; j <= 4; j++) c.lineTo(x + Math.cos(turn + j * 0.3) * H * 0.07 * j, y + Math.sin(turn + j * 0.5) * H * 0.04 * j);
+    c.stroke();
+  }
+}
+
+function drawShip(c, ship, toScreen, ppm, time, view, art) {
   const pose = shipPose();
   const [sx, sy] = toScreen(pose.x, pose.y);
   const L = SHIP.length * ppm;
   const H = SHIP.height * ppm;
-  if (sx + L < -50 || sx - L > 4000 || sy - H * 2 > 2000 || sy + H < -200) return;
+  if (!onScreen(sx, sy, L, view)) return;
   const shake = ship.shake > 0 ? Math.sin(time * 70) * ship.shake * 3 : 0;
   c.save();
   c.translate(sx + shake, sy);
   c.rotate(pose.tilt);
-  c.fillStyle = '#26282a';
-  c.beginPath();
-  c.moveTo(-L / 2, -H * 0.5);
-  c.lineTo(L * 0.42, -H * 0.5);
-  c.quadraticCurveTo(L * 0.5, -H * 0.45, L * 0.52, -H * 0.62);
-  c.lineTo(L * 0.46, H * 0.5);
-  c.lineTo(-L * 0.47, H * 0.5);
-  c.closePath();
-  c.fill();
-  c.fillStyle = '#2f3133';
-  c.fillRect(-L * 0.36, -H * 1.05, L * 0.62, H * 0.55);
-  c.fillRect(-L * 0.25, -H * 1.4, L * 0.38, H * 0.35);
-  c.fillStyle = '#34302c';
-  c.fillRect(-L * 0.05, -H * 1.95, L * 0.06, H * 0.55);
-  c.fillStyle = 'rgba(150,150,130,0.16)';
-  for (let row = 0; row < 3; row++) {
-    for (let i = 0; i < 26; i++) c.fillRect(-L * 0.44 + (i * L * 0.85) / 26, -H * (0.35 - row * 0.22), L * 0.012, H * 0.08);
-  }
-  const wx = -L * 0.16;
-  const wy = -H * 0.12;
-  if (ship.wall > 0) {
-    c.strokeStyle = 'rgba(160,150,135,0.5)';
-    c.lineWidth = Math.max(1, ppm * 0.6);
-    c.strokeRect(wx - H * 0.4, wy - H * 0.28, H * 0.8, H * 0.56);
-    for (let k = ship.wall; k < 3; k++) {
-      c.beginPath();
-      c.moveTo(wx - H * 0.3 + k * H * 0.2, wy - H * 0.25);
-      c.lineTo(wx - H * 0.1 + k * H * 0.15, wy);
-      c.lineTo(wx - H * 0.25 + k * H * 0.25, wy + H * 0.25);
-      c.stroke();
-    }
-  } else {
-    c.fillStyle = '#020203';
-    c.beginPath();
-    c.ellipse(wx, wy, H * 0.42, H * 0.3, 0.2, 0, Math.PI * 2);
-    c.fill();
-  }
+  c.filter = 'brightness(0.72) saturate(0.8)';
+  c.drawImage(art.image, -L / 2, -H / 2, L, H);
+  c.filter = 'none';
+  drawWall(c, ship, L * SHIP.wall[0], H * SHIP.wall[1], H);
   c.restore();
 }
 
-/** 배와 잠수부: 크기(m)에 맞춘 단순한 모양. 원화가 오면 바꾼다 */
-const HULL = { boat: '#6e6a60', fishing: '#5b6670', search: '#6a7076', patrol: '#7a8088', cutter: '#8a8f94', destroyer: '#6b7279' };
-
-function drawHull(c, L, color, tall) {
-  c.fillStyle = color;
-  c.beginPath();
-  c.moveTo(-L / 2, -L * 0.035);
-  c.lineTo(L * 0.5, -L * 0.05);
-  c.lineTo(L * 0.4, L * 0.03);
-  c.lineTo(-L * 0.47, L * 0.028);
-  c.closePath();
-  c.fill();
-  c.fillStyle = 'rgba(30,34,38,0.9)';
-  c.fillRect(-L * 0.25, -L * (0.035 + tall), L * 0.32, L * tall);
-}
-
-function drawUnit(c, u, toScreen, ppm, time) {
+/** 사람과 배: 원화를 길이(m)에 맞춰 그대로 띄운다. 배는 물에 잠기는 선을 수면에 맞춘다 */
+function drawUnit(c, u, toScreen, ppm, time, view, art) {
   const L = u.def.size * ppm;
+  const H = (L * art.h) / art.w;
   const [sx, sy] = toScreen(u.x, u.def.surface ? 0 : u.y);
-  if (sx < -L || sx > 4000 + L || sy < -L || sy > 2000 + L) return;
+  if (!onScreen(sx, sy, L, view)) return;
+  const top = u.def.surface ? -H * u.def.line : -H / 2;
   c.save();
   c.translate(sx, sy + (u.sink >= 0 ? u.sink * u.def.size * 0.06 * ppm : 0));
   c.rotate(u.sink >= 0 ? Math.min(0.5, u.sink * 0.08) : Math.sin(time * 1.4 + u.id) * 0.02);
   c.scale(u.dir, 1);
-  if (u.kind === 'diver') {
-    c.fillStyle = '#2b3035';
-    c.fillRect(-L * 0.5, -L * 0.07, L * 0.75, L * 0.14);
-    c.fillStyle = '#8b8f6a';
-    c.fillRect(-L * 0.35, -L * 0.13, L * 0.4, L * 0.08);
-    c.fillStyle = '#3a3f44';
-    c.beginPath();
-    c.arc(L * 0.32, 0, L * 0.09, 0, Math.PI * 2);
-    c.fill();
-    c.fillRect(-L * 0.68, -L * 0.03 + Math.sin(time * 5 + u.id) * L * 0.04, L * 0.2, L * 0.05);
-  } else if (u.kind === 'rsub' || u.kind === 'submarine') {
-    c.fillStyle = u.kind === 'rsub' ? '#8f8a5e' : u.color ?? '#3b4148';
-    c.beginPath();
-    c.ellipse(0, 0, L / 2, L * (u.kind === 'rsub' ? 0.22 : 0.08), 0, 0, Math.PI * 2);
-    c.fill();
-    c.fillRect(-L * 0.08, -L * (u.kind === 'rsub' ? 0.3 : 0.15), L * 0.16, L * 0.1);
-    if (u.kind === 'rsub') {
-      c.fillStyle = 'rgba(200,210,190,0.5)';
-      c.beginPath();
-      c.arc(L * 0.3, 0, L * 0.07, 0, Math.PI * 2);
-      c.fill();
-    }
-  } else {
-    drawHull(c, L, u.color ?? HULL[u.kind], u.kind === 'destroyer' ? 0.05 : u.kind === 'boat' ? 0.05 : 0.08);
-    if (u.kind === 'patrol' || u.kind === 'cutter') {
-      c.fillStyle = 'rgba(40,70,110,0.7)';
-      c.fillRect(-L * 0.4, -L * 0.02, L * 0.8, L * 0.012);
-    }
-    if (u.kind === 'destroyer') {
-      c.fillStyle = '#4d545a';
-      for (const at of [-0.36, 0.3]) c.fillRect(L * at, -L * 0.06, L * 0.06, L * 0.025);
-      c.fillRect(-L * 0.06, -L * 0.17, L * 0.01, L * 0.09);
-    }
-    if (u.kind === 'fishing') {
-      c.strokeStyle = 'rgba(40,40,40,0.8)';
-      c.lineWidth = Math.max(1, L * 0.006);
-      c.beginPath();
-      c.moveTo(-L * 0.42, -L * 0.07);
-      c.lineTo(-L * 0.6, L * 0.25);
-      c.stroke();
-    }
-  }
+  if (u.color) c.filter = `sepia(0.3) hue-rotate(${u.color}deg)`;
+  c.drawImage(art.image, -L / 2, top, L, H);
+  c.filter = 'none';
   c.restore();
 }
 
 /** 뒤 배경 전부. shift 는 부스러기가 카메라를 따라 밀리는 양(화면 단위) */
-export function drawScenery(c, { cam, view, time, ship, humans, shift }) {
+export function drawScenery(c, { cam, view, time, ship, humans, shift, flats }) {
   const toScreen = screenOf(cam, view);
   drawWater(c, cam, view);
   drawSky(c, toScreen(0, 0)[1], view, time);
   drawSnow(c, view, shift);
   drawFloor(c, cam, view, toScreen);
-  drawShip(c, ship, toScreen, cam.ppm, time);
-  for (const u of humans.units) drawUnit(c, u, toScreen, cam.ppm, time);
+  drawShip(c, ship, toScreen, cam.ppm, time, view, flats.get('ship'));
+  for (const u of humans.units) drawUnit(c, u, toScreen, cam.ppm, time, view, flats.get(u.kind));
 }

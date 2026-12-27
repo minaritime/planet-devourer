@@ -59,38 +59,36 @@ export const VIEW_BL = 9;            // 화면 높이 = 몸길이의 이만큼
 export const BAND = 60;              // stage 의 먹이는 대략 수면에서 몸길이 BAND 배 깊이에 산다
 
 /**
- * 생물: [먹을 수 있게 되는 단계, 이름, 원화 단계, 색, 성질]. 크기는 그 단계 몸길이의 f 배.
- * 원화는 아직 생물마다 따로 없어 진화 원화에 색을 입혀 쓴다(사용자 원화가 오면 바꾼다).
+ * 생물: [먹을 수 있게 되는 단계, 이름, 원화(abyss/assets 이름), 크기, 성질]. 크기는 그 단계 몸길이의 배.
+ * 원화는 원화/심연모드/ 의 먹이 도감(deep-art/tools/cut_abyss.py 로 오림). 새끼는 어른 그림을 작게 쓴다.
+ * 촉수 생물(해파리, 오징어, 문어)은 사용자 취향에 맞춰 빼고 촉수 없는 심해 생물로 바꿨다(12/27).
  * 성질: drift 떠다님(사냥 안 함), gentle 큰 것을 안 노림, glow 몸빛, ambush 기다렸다 덮침
  */
-const TINT = {
-  olive: [0.78, 0.86, 0.62], gold: [1.05, 0.92, 0.6], red: [1.1, 0.68, 0.58], silver: [0.82, 0.88, 0.95],
-  brown: [0.9, 0.74, 0.6], violet: [0.86, 0.76, 1.05], dark: [0.55, 0.56, 0.62], pale: [0.95, 0.9, 0.85],
-};
 const RAW = [
-  [1, '세균 덩이', 1, 'olive', 0.55, 'drift'], [1, '규조류', 1, 'gold', 0.8, 'drift'], [1, '와편모조류', 2, 'red', 0.9, 'drift'],
-  [2, '방산충', 1, 'silver', 0.9, 'drift'], [2, '남조류 실', 12, 'olive', 1, 'drift'],
-  [3, '유공충', 1, 'brown', 0.85, 'drift'], [3, '윤충', 3, 'silver', 0.9, 'drift'],
-  [4, '요각류 유생', 4, 'red', 0.9, 'drift'], [5, '섬모충 무리', 3, 'olive', 0.9, 'drift'],
-  [6, '요각류', 6, 'red', 0.9, ''], [7, '물벼룩류', 5, 'gold', 0.9, ''],
-  [8, '해파리 새끼', 1, 'violet', 0.9, 'drift glow'], [8, '갯지렁이 유생', 12, 'red', 0.8, ''],
-  [9, '크릴 유생', 7, 'red', 0.9, ''], [10, '단각류', 6, 'brown', 0.9, ''],
-  [11, '화살벌레', 11, 'silver', 0.9, ''], [11, '새우 유생', 8, 'red', 0.75, ''],
-  [12, '크릴', 9, 'red', 0.9, ''], [13, '빗해파리', 1, 'violet', 0.9, 'drift glow'], [13, '작은 새우', 10, 'red', 0.8, ''],
-  [14, '샛비늘치 치어', 11, 'silver', 0.9, 'glow'], [15, '도끼고기', 14, 'silver', 0.9, 'glow'], [15, '심해 새우', 13, 'red', 0.8, ''],
-  [16, '샛비늘치', 13, 'silver', 0.9, 'glow'], [16, '작은 오징어', 12, 'red', 0.8, ''],
-  [17, '독사어', 18, 'dark', 0.9, 'glow'], [17, '꼬마 문어', 16, 'red', 0.8, ''], [18, '흡혈오징어', 15, 'red', 0.9, ''],
-  [19, '풍선장어 새끼', 21, 'dark', 0.9, ''], [19, '해파리', 1, 'violet', 0.8, 'drift glow'],
-  [20, '아귀', 16, 'dark', 0.9, 'ambush glow'], [20, '심해 도마뱀고기', 19, 'brown', 0.8, ''],
-  [21, '풍선장어', 22, 'dark', 0.9, ''], [21, '심해 오징어', 17, 'red', 0.8, ''], [22, '주름상어 새끼', 21, 'brown', 0.9, ''],
-  [23, '주름상어', 22, 'brown', 0.9, ''], [23, '산갈치 새끼', 12, 'silver', 0.8, ''], [24, '육아가미상어', 23, 'olive', 0.9, ''],
-  [25, '그린란드상어', 24, 'dark', 0.9, ''], [25, '대왕오징어 새끼', 20, 'red', 0.8, ''],
-  [26, '산갈치', 21, 'silver', 0.9, ''], [26, '대왕오징어', 25, 'red', 0.85, ''], [27, '범고래', 26, 'dark', 0.9, ''],
-  [28, '고래상어', 28, 'olive', 0.9, 'gentle'], [29, '향유고래', 29, 'dark', 0.9, ''], [30, '대왕고래', 30, 'silver', 0.9, 'gentle'],
-  [32, '해구의 그림자', 31, 'dark', 0.95, ''],
+  [1, '세균 덩이', 'a01', 0.55, 'drift'], [1, '규조류', 'a02', 0.8, 'drift'], [1, '와편모조류', 'a03', 0.9, 'drift'],
+  [2, '방산충', 'a04', 0.9, 'drift'], [2, '남조류 실', 'a05', 1, 'drift'],
+  [3, '유공충', 'a06', 0.85, 'drift'], [3, '윤충', 'a07', 0.9, 'drift'],
+  [4, '요각류 유생', 'a09', 0.9, 'drift'], [5, '섬모충', 'a08', 0.9, 'drift'],
+  [6, '요각류', 'a09', 0.9, ''], [7, '물벼룩류', 'a10', 0.9, ''],
+  [8, '빗해파리 새끼', 'b06', 0.9, 'drift glow'], [8, '댓잎뱀장어', 'b01', 0.8, ''],
+  [9, '크릴 유생', 'b02', 0.9, ''], [10, '단각류', 'b03', 0.9, ''],
+  [11, '화살벌레', 'b04', 0.9, ''], [11, '새우 유생', 'b05', 0.75, ''],
+  [12, '크릴', 'b02', 0.9, ''], [13, '빗해파리', 'b06', 0.9, 'drift glow'], [13, '작은 새우', 'b05', 0.8, ''],
+  [14, '샛비늘치 치어', 'b08', 0.9, 'glow'], [15, '도끼고기', 'b09', 0.9, 'glow'], [15, '심해 새우', 'b07', 0.8, ''],
+  [16, '샛비늘치', 'b08', 0.9, 'glow'], [16, '심해 꼼치', 'b10', 0.8, ''],
+  [17, '독사어', 'c02', 0.9, 'glow'], [17, '등불눈돔', 'c01', 0.8, 'glow'], [18, '실꼬리장어', 'c03', 0.9, ''],
+  [19, '풍선장어 새끼', 'c05', 0.9, ''], [19, '붉평치', 'c04', 0.8, ''],
+  [20, '아귀', 'c06', 0.9, 'ambush glow'], [20, '심해 도마뱀고기', 'c07', 0.8, ''],
+  [21, '풍선장어', 'c05', 0.9, ''], [21, '은상어', 'c08', 0.8, ''], [22, '주름상어 새끼', 'd01', 0.9, ''],
+  [23, '주름상어', 'd01', 0.9, ''], [23, '산갈치 새끼', 'd02', 0.8, ''], [24, '육아가미상어', 'd03', 0.9, ''],
+  [25, '그린란드상어', 'd04', 0.9, ''], [25, '실러캔스', 'd05', 0.8, ''],
+  [26, '산갈치', 'd02', 0.9, ''], [26, '메가마우스상어', 'd06', 0.85, ''], [27, '범고래', 'e01', 0.9, ''],
+  [28, '고래상어', 'e02', 0.9, 'gentle'], [29, '향유고래', 'e03', 0.9, ''], [30, '대왕고래', 'e04', 0.9, 'gentle'],
+  [32, '해구의 그림자', 'e05', 0.95, 'glow'],
 ];
-export const CREATURES = RAW.map(([stage, name, art, tint, f, traits], id) => ({
-  id, stage, name, art, tint: TINT[tint], size: sizeOf(Math.min(stage, STAGE_COUNT)) * (stage > STAGE_COUNT ? 2.6 : f),
+export const CREATURE_ARTS = [...new Set(RAW.map((r) => r[2]))];
+export const CREATURES = RAW.map(([stage, name, art, f, traits], id) => ({
+  id, stage, name, art, size: sizeOf(Math.min(stage, STAGE_COUNT)) * (stage > STAGE_COUNT ? 2.6 : f),
   drift: traits.includes('drift'), gentle: traits.includes('gentle'), glow: traits.includes('glow'), ambush: traits.includes('ambush'),
 }));
 
@@ -98,16 +96,16 @@ export const EAT = 1;                // 나보다 이만큼(배)까지 먹는다
 export const HUNTS = [1.5, 20];      // 나보다 이 사이로 큰 생물이 나를 노린다. 더 크면 무시
 export const TOO_SMALL = 1 / 9;      // 이보다 작으면 먹어도 영양이 거의 없어 보여 주지 않는다
 
-/** 인간: 크기(m), 사는 곳, 해쳤을 때 경계도, 무기 */
+/** 인간: 크기(m), 사는 곳, 해쳤을 때 경계도, 무기. line 은 배 원화에서 물에 잠기는 선(그림 위에서부터의 비) */
 export const HUMANS = {
   diver: { name: '잠수부', size: 1.6, harm: 10, depth: [0.4, 2.2], speed: 0.8, light: true },
-  boat: { name: '작은 배', size: 4.5, harm: 14, surface: true, speed: 4 },
-  fishing: { name: '어선', size: 14, harm: 18, surface: true, speed: 5 },
-  search: { name: '수색선', size: 18, harm: 20, surface: true, speed: 7, light: true },
-  patrol: { name: '해경 고속정', size: 22, harm: 24, surface: true, speed: 11, gun: 1.2 },
-  cutter: { name: '해경 경비함', size: 60, harm: 30, surface: true, speed: 9, gun: 0.9, charge: 4 },
+  boat: { name: '작은 배', size: 4.5, harm: 14, surface: true, line: 0.72, speed: 4 },
+  fishing: { name: '어선', size: 14, harm: 18, surface: true, line: 0.78, speed: 5 },
+  search: { name: '수색선', size: 18, harm: 20, surface: true, line: 0.8, speed: 7, light: true },
+  patrol: { name: '해경 고속정', size: 22, harm: 24, surface: true, line: 0.74, speed: 11, gun: 1.2 },
+  cutter: { name: '해경 경비함', size: 60, harm: 30, surface: true, line: 0.8, speed: 9, gun: 0.9, charge: 4 },
   rsub: { name: '연구 잠수정', size: 12, harm: 22, depth: [3, 30], speed: 4, light: true },
-  destroyer: { name: '구축함', size: 150, harm: 40, surface: true, speed: 14, gun: 0.6, charge: 2.5 },
+  destroyer: { name: '구축함', size: 150, harm: 40, surface: true, line: 0.82, speed: 14, gun: 0.6, charge: 2.5 },
   submarine: { name: '잠수함', size: 110, harm: 40, depth: [20, 60], speed: 12, torpedo: 4 },
 };
 /** 경계도 단계: 이 값을 넘으면 그 단계. 이름은 화면에 보인다 */
@@ -119,12 +117,12 @@ export const NOTICE_FROM = 22;       // 이 단계부터 인간이 나를 알아
 /** 경계도 단계마다 근처에 모이는 인간 부대 */
 export const FORCES = [[], [], ['search', 'search'], ['search', 'patrol', 'patrol', 'cutter'],
   ['patrol', 'cutter', 'destroyer', 'destroyer', 'submarine'], ['cutter', 'destroyer', 'destroyer', 'destroyer', 'destroyer', 'submarine', 'submarine']];
-/** 각국 해군은 실제 국기 대신 선체 색으로 나눈다 */
-export const NAVY_COLORS = ['#7b8794', '#6f7d6a', '#7d7a8c', '#8a7f72'];
+export const NAVY_HUES = [0, 70, 160, 250];   // 각국 해군은 국기 대신 선체 빛깔(원화에 입히는 색조 각도)로 나눈다
 
 /** 바다: 가로(m), 바닥(게임 속 깊이 y), 해구와 침몰선. 인간은 화면 수심 200 m 안쪽(y 2.3 m 위)의 표층에 산다 */
 export const WORLD = { w: 6000, floor: 3000, trench: { x: 4700, half: 520, depth: 5000 }, start: { x: 1500 } };
-export const SHIP = { x: 4700, length: 320, height: 64, boss: { name: '침몰선의 주인', size: 52, art: 27, tint: [0.72, 0.62, 0.8], bites: 3 } };
+/** 침몰선: 원화(ship) 비율로 높이를 정하고, 부술 벽은 원화의 금 간 철판 자리(배 가운데 기준, 길이와 높이의 비) */
+export const SHIP = { x: 4700, length: 320, height: 320 * 454 / 1534, wall: [-0.04, 0.34], boss: { name: '침몰선의 주인', size: 52, art: 'g2', bites: 3 } };
 
 /** 화면에 보이는 수심(m): 게임 속 깊이(y)를 몸 크기에 맞춰 눌러 둔 것. 단계별 먹이 깊이가 기획의 층과 맞게 */
 export const DEPTH_TABLE = [[0.0005, 0.5], [0.006, 2], [0.05, 12], [0.4, 60], [1.44, 150], [2.3, 220], [23, 900], [36, 1100],

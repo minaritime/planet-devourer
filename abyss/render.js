@@ -17,7 +17,7 @@ const LIGHT = { body: 1.6, glowing: 1.3, lure: 0.9, torch: 7, rsub: 28, search: 
 const bodyPoints = (mesh) => mesh.points.flatMap((p, i) => (
   (p.part === 'lower' || p.part === 'upper') && Math.abs(p.y - p.mid) < p.half * 0.55 ? [i] : []));
 
-export function createRenderer(layers, arts) {
+export function createRenderer(layers, arts, flats) {
   const back = layers.back.getContext('2d');
   const front = layers.front.getContext('2d');
   const shade = document.createElement('canvas');
@@ -86,16 +86,16 @@ export function createRenderer(layers, arts) {
     if (last) shift = { x: shift.x + (cam.x - last.x) * cam.ppm, y: shift.y + (cam.y - last.y) * cam.ppm };
     last = { x: cam.x, y: cam.y };
     back.clearRect(0, 0, view.w, view.h);
-    drawScenery(back, { cam, view, time, ship, humans: state.humans, shift });
+    drawScenery(back, { cam, view, time, ship, humans: state.humans, shift, flats });
     painter.begin(view);
     const mouths = new Map();
     const shown = creatures.filter((c) => visible(cam, c)).sort((a, b) => b.size - a.size);
     for (const c of shown) {
       const fog = c.size > player.size * 4 ? BIG_FOG : 0.06;
-      mouths.set(c.id, paint(modelOf(c.type.art, DETAIL.other), c, cam, toScreen, { tint: c.type.tint, fog, light: c.freeze > 0 ? 0.75 : 1 }).mouth);
+      mouths.set(c.id, paint(modelOf(c.type.art, DETAIL.other), c, cam, toScreen, { fog, light: c.freeze > 0 ? 0.75 : 1 }).mouth);
     }
     const bossMouth = ship.boss && visible(cam, ship.boss)
-      ? paint(modelOf(SHIP.boss.art, DETAIL.other), ship.boss, cam, toScreen, { tint: SHIP.boss.tint, light: 1 + ship.boss.flash }).mouth : null;
+      ? paint(modelOf(SHIP.boss.art, DETAIL.other), ship.boss, cam, toScreen, { light: 1 + ship.boss.flash }).mouth : null;
     const heroModel = modelOf(player.art, DETAIL.hero);
     const hero = paint(heroModel, player, cam, toScreen, { light: 1 + (player.safe > 0 ? 0.25 : 0) });
     front.clearRect(0, 0, view.w, view.h);

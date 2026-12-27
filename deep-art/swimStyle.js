@@ -30,14 +30,14 @@ const STOUT = 3.6;     // 이보다 짧고 굵으면 꼬리만 치는 형
 
 const cache = new WeakMap();
 
-/** 뼈대(rig)에 맞는 헤엄 방식. rig.stage 가 없으면(최종 괴수, 먹이) 몸 비율로 고른다 */
+/** 뼈대(rig)에 맞는 헤엄 방식. rig.swim 이 있으면 그것, rig.stage 가 없으면(최종 괴수, 먹이) 몸 비율로 고른다 */
 export function swimStyle(rig) {
   if (cache.has(rig)) return cache.get(rig);
   const aspect = rig.w / rig.h;
-  const style = rig.stage === 1 ? STYLES.cell
+  const style = STYLES[rig.swim] ?? (rig.stage === 1 ? STYLES.cell
     : rig.stage === 2 || rig.stage === 3 ? STYLES.flagellum
       : LARVAE.includes(rig.stage) || aspect >= SLENDER ? STYLES.anguilliform
-        : aspect <= STOUT ? STYLES.carangiform : STYLES.subcarangiform;
+        : aspect <= STOUT ? STYLES.carangiform : STYLES.subcarangiform);
   cache.set(rig, style);
   return style;
 }

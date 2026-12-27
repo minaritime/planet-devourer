@@ -10,6 +10,7 @@ import { createShip, stepShip } from './ship.js';
 import { VIEW_H, createRenderer } from './render.js';
 import { createHud } from './hud.js';
 import { clearSave, loadSave, writeSave } from './save.js';
+import { loadAbyssArt } from './art.js';
 
 const SAVE_EVERY = 5;
 const CAMERA = { follow: 2.6, zoom: 1.5, lead: 0.3, sky: 0.22 };
@@ -20,9 +21,13 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const $ = (id) => document.getElementById(id);
 const testing = new URLSearchParams(location.search).has('test');
 
+/** 내 진화 원화(단계 번호)와 바다 생물 원화(이름)를 한 표로, 사람과 배 그림은 따로 */
 async function loadArts() {
-  const stages = await Promise.all(Array.from({ length: STAGE_COUNT }, (_, i) => loadStage(i + 1)));
-  return new Map([...stages.map((art, i) => [i + 1, art]), [FINAL_STAGE, await loadFinal()]]);
+  const [stages, final, abyss] = await Promise.all([
+    Promise.all(Array.from({ length: STAGE_COUNT }, (_, i) => loadStage(i + 1))), loadFinal(), loadAbyssArt(),
+  ]);
+  const rigs = new Map([...stages.map((art, i) => [i + 1, art]), [FINAL_STAGE, final], ...abyss.rigs]);
+  return { rigs, flats: abyss.flats };
 }
 
 function cameraFor(player, view) {
@@ -31,7 +36,7 @@ function cameraFor(player, view) {
 }
 
 function start(arts) {
-  const renderer = createRenderer({ back: $('back'), fish: $('fish'), front: $('front') }, arts);
+  const renderer = createRenderer({ back: $('back'), fish: $('fish'), front: $('front') }, arts.rigs, arts.flats);
   const hud = createHud();
   const input = { pointer: null, keys: new Set() };
   let s = null;

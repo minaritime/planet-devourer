@@ -54,7 +54,11 @@ function spawnOne(cam, player, anywhere) {
   const type = pickType(Math.min(player.stage, 31), y);
   if (!type) return null;
   const at = keepInSea(x, y, type.size);
-  return Math.abs(at.y - y) > type.size ? null : createCreature(type, at.x, at.y);
+  if (Math.abs(at.y - y) > type.size) return null;
+  const c = createCreature(type, at.x, at.y);
+  // 처음 채울 때 포식자가 바로 옆에 생겨 시작하자마자 먹히지 않게
+  const close = Math.abs(c.x - player.x) < cam.w * 0.6 && Math.abs(c.y - player.y) < cam.h * 0.6;
+  return anywhere && close && isThreat(c, player) ? null : c;
 }
 
 /** 멀어진 생물을 치우고 모자란 만큼 새로 둔다 */
