@@ -33,6 +33,8 @@ button { cursor: pointer; border: 0; background: none; }
 .title h1 { font-size: clamp(30px, 4.6vw, 72px); font-weight: 900; letter-spacing: -0.045em; line-height: 1; }
 .hub { pointer-events: auto; padding: 8px 14px; color: var(--dim); border-radius: 8px; transition: color 150ms, background-color 150ms; }
 .hub:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.links { display: flex; gap: 6px; }
+.hub.abyss { color: #cfe0dc; border: 1px solid rgba(190, 225, 220, 0.28); }
 .species { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 0; }
 .kind { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 0; overflow: hidden; border-left: 1px solid var(--line); }
 .kind:first-child { border-left: 0; }

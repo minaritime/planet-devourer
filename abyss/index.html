@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'" />
+  <title>심연 · 행성 포식자</title>
+  <meta name="description" content="심해의 미생물에서 시작해 먹고 진화하며 해구 밑 침몰선까지 내려가는 포식 성장 모드" />
+  <meta name="theme-color" content="#01030b" />
+  <link rel="stylesheet" href="abyss.css" />
+</head>
+<body>
+  <canvas id="back"></canvas><canvas id="fish"></canvas><canvas id="front" aria-label="게임 화면"></canvas>
+
+  <main id="start" class="start">
+    <header>
+      <a class="back" href="../">행성 포식자</a>
+    </header>
+    <h1>심연</h1>
+    <p class="lead">구슬 세포 하나에서 해구의 주인까지</p>
+    <p id="loading" class="loading">원화를 불러오는 중</p>
+    <nav id="menu" class="menu" hidden>
+      <button id="continue" type="button">이어서</button>
+      <button id="fresh" type="button">처음부터</button>
+    </nav>
+  </main>
+
+  <section id="hud" class="hud" hidden>
+    <div class="who">
+      <p class="stage"><b id="stageNum"></b><span id="stageName"></span></p>
+      <div class="food" id="food"><i></i></div>
+      <div id="hitsBox"><ul class="hits" id="hits"></ul></div>
+    </div>
+    <div class="where"><b id="zone"></b><span id="depth"></span></div>
+    <div class="alert" id="alert" hidden><span id="alertName"></span><div class="meter" id="alertBar"><i></i></div></div>
+    <div class="skills">
+      <button class="skill" id="skillDash" type="button" hidden><span>돌진</span><kbd>스페이스</kbd></button>
+      <button class="skill" id="skillInk" type="button" hidden><span>먹물</span><kbd>E</kbd></button>
+      <button class="skill" id="skillRoar" type="button" hidden><span>울음</span><kbd>R</kbd></button>
+    </div>
+  </section>
+
+  <div class="banner" id="banner" aria-live="polite"><b id="bannerTitle"></b><span id="bannerLine"></span></div>
+
+  <dialog id="over" class="panel">
+    <h2>게임 오버</h2>
+    <p id="overText"></p>
+    <button id="again" type="button" autofocus>한 단계 전에서 다시</button>
+  </dialog>
+
+  <dialog id="pause" class="panel">
+    <h2>멈춤</h2>
+    <button id="resume" type="button" autofocus>계속</button>
+    <button id="restart" type="button" class="quiet">처음부터</button>
+    <a href="../" class="quiet">나가기</a>
+  </dialog>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

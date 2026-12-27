@@ -5,11 +5,13 @@ void main(){ vShade = shade * flex; vec2 p = at + pos * scale; vUv = uv; vY = p.
 gl_Position = vec4(p.x / view.x * 2. - 1., 1. - p.y / view.y * 2., 0., 1.); }`;
 const FRAG = `#version 300 es
 precision mediump float;
-in vec2 vUv; in float vY; in float vShade; uniform sampler2D art; uniform vec3 water; uniform float fog; uniform float light; uniform float alpha; out vec4 color;
+in vec2 vUv; in float vY; in float vShade; uniform sampler2D art; uniform vec3 water; uniform float fog; uniform float light; uniform float alpha; uniform vec3 tint; out vec4 color;
 void main(){ vec4 t = texture(art, vUv); if (t.a < .004) discard; vec3 c = t.rgb;
 float depth = mix(1.12, .8, clamp(vY, 0., 1.));
-c = c * light * vShade * depth * vec3(.93, 1.02, 1.04);
+c = c * light * vShade * depth * tint * vec3(.93, 1.02, 1.04);
 c = mix(c, water, fog); float a = t.a * alpha; color = vec4(c * a, a); }`;
+
+const NO_TINT = [1, 1, 1];
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
@@ -30,7 +32,7 @@ export function createPainter(canvas) {
   gl.useProgram(program);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const loc = Object.fromEntries(['at', 'view', 'scale', 'water', 'fog', 'light', 'alpha'].map((k) => [k, gl.getUniformLocation(program, k)]));
+  const loc = Object.fromEntries(['at', 'view', 'scale', 'water', 'fog', 'light', 'alpha', 'tint'].map((k) => [k, gl.getUniformLocation(program, k)]));
 
   const attribute = (name, size, data, usage) => {
     const buffer = gl.createBuffer();
@@ -72,7 +74,7 @@ export function createPainter(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(loc.view, view.w, view.h);
     },
-    draw(model, { x, y, scale, fog = 0, light = 1, alpha = 1, water }) {
+    draw(model, { x, y, scale, fog = 0, light = 1, alpha = 1, water, tint = NO_TINT }) {
       gl.bindVertexArray(model.vao);
       gl.bindTexture(gl.TEXTURE_2D, model.texture);
       gl.bindBuffer(gl.ARRAY_BUFFER, model.positions);
@@ -85,6 +87,7 @@ export function createPainter(canvas) {
       gl.uniform1f(loc.light, light);
       gl.uniform1f(loc.alpha, alpha);
       gl.uniform3fv(loc.water, water);
+      gl.uniform3fv(loc.tint, tint);
       gl.drawElements(gl.TRIANGLES, model.mesh.index.length, gl.UNSIGNED_SHORT, 0);
     },
   };
