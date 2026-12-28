@@ -69,9 +69,18 @@ function drawSnow(c, view, shift) {
   }
 }
 
+/** 바닥 빛깔: 얕은 곳은 모래빛, 깊을수록 어둡다(화면 수심 m) */
+const SAND = [[0, [138, 128, 100]], [60, [92, 88, 72]], [400, [40, 40, 36]], [1500, [14, 15, 16]]];
+const sandColor = (depth) => {
+  const i = SAND.findIndex(([d]) => d > depth);
+  if (i < 0) return SAND[SAND.length - 1][1];
+  const [[d0, c0], [d1, c1]] = [SAND[i - 1], SAND[i]];
+  return c0.map((v, k) => lerp(v, c1[k], (depth - d0) / (d1 - d0)));
+};
+
 function drawFloor(c, cam, view, toScreen) {
   const left = cam.x - cam.w / 2;
-  const steps = 64;
+  const steps = 160;
   const points = Array.from({ length: steps + 1 }, (_, i) => {
     const x = left + (cam.w * i) / steps;
     return toScreen(x, floorAt(Math.min(WORLD.w, Math.max(0, x))));
@@ -81,9 +90,14 @@ function drawFloor(c, cam, view, toScreen) {
   c.moveTo(points[0][0], view.h + 10);
   for (const [x, y] of points) c.lineTo(x, y);
   c.lineTo(points[steps][0], view.h + 10);
-  c.fillStyle = '#0a0d0f';
+  const sand = sandColor(shownDepth(floorAt(Math.min(WORLD.w, Math.max(0, cam.x)))));
+  const top = Math.max(0, Math.min(...points.map(([, y]) => y)));
+  const fill = c.createLinearGradient(0, top, 0, view.h + 10);
+  fill.addColorStop(0, rgb(sand));
+  fill.addColorStop(1, rgb(sand.map((v) => v * 0.55)));
+  c.fillStyle = fill;
   c.fill();
-  c.strokeStyle = 'rgba(120,128,120,0.25)';
+  c.strokeStyle = rgb(sand.map((v) => Math.min(255, v * 1.35 + 12)), 0.55);
   c.lineWidth = 2;
   c.stroke();
   for (const edge of [0, WORLD.w]) {
@@ -156,12 +170,13 @@ function drawUnit(c, u, toScreen, ppm, time, view, art) {
 }
 
 /** 뒤 배경 전부. shift 는 부스러기가 카메라를 따라 밀리는 양(화면 단위) */
-export function drawScenery(c, { cam, view, time, ship, humans, shift, flats }) {
+export function drawScenery(c, { cam, view, time, ship, humans, shift, flats, decor }) {
   const toScreen = screenOf(cam, view);
   drawWater(c, cam, view, shift);
   drawSky(c, toScreen(0, 0)[1], view, time);
   drawSnow(c, view, shift);
   drawFloor(c, cam, view, toScreen);
+  decor(c, { cam, view, toScreen, time });
   drawShip(c, ship, toScreen, cam.ppm, time, view, flats.get('ship'));
   for (const u of humans.units) drawUnit(c, u, toScreen, cam.ppm, time, view, flats.get(u.kind));
 }

@@ -1,8 +1,8 @@
 /** 심연 모드: 미생물에서 시작해 먹고 진화하며 해구의 침몰선까지 */
 import { isBiting, startLunge } from '../deep-art/fish.js';
 import { STAGE_COUNT, loadFinal, loadStage } from '../deep-art/stageArt.js';
-import { FINAL_STAGE, STAGES, VIEW_BL, WORLD } from './data.js';
-import { clamp, darkness, shownDepth } from './world.js';
+import { FINAL_STAGE, STAGES, VIEW_BL } from './data.js';
+import { clamp, darkness, shownDepth, startX } from './world.js';
 import { findKiller, findMeal, freezeNear, isPasser, nextPassAt, sendPasser, stepCreatures, stunHit, tendPopulation } from './creatures.js';
 import { INK, ROAR, becomeStage, canEvolve, createPlayer, fed, hurt, stepPlayer } from './player.js';
 import { biteHumans, createHumans, stepHumans } from './humans.js';
@@ -24,10 +24,10 @@ const testing = new URLSearchParams(location.search).has('test');
 /** 내 진화 원화(단계 번호)와 바다 생물 원화(이름)를 한 표로, 사람과 배 그림은 따로 */
 async function loadArts() {
   const [stages, final, abyss] = await Promise.all([
-    Promise.all(Array.from({ length: STAGE_COUNT }, (_, i) => loadStage(i + 1))), loadFinal(), loadAbyssArt(),
+    Promise.all(Array.from({ length: STAGE_COUNT }, (_, i) => loadStage(i + 1))), loadFinal(), loadAbyssArt(testing && new URLSearchParams(location.search).has('fakedecor')),
   ]);
   const rigs = new Map([...stages.map((art, i) => [i + 1, art]), [FINAL_STAGE, final], ...abyss.rigs]);
-  return { rigs, flats: abyss.flats };
+  return { rigs, flats: abyss.flats, decor: abyss.decor };
 }
 
 function cameraFor(player, view) {
@@ -36,13 +36,13 @@ function cameraFor(player, view) {
 }
 
 function start(arts) {
-  const renderer = createRenderer({ back: $('back'), fish: $('fish'), front: $('front') }, arts.rigs, arts.flats);
+  const renderer = createRenderer({ back: $('back'), fish: $('fish'), front: $('front') }, arts.rigs, arts.flats, arts.decor);
   const hud = createHud();
   const input = { pointer: null, keys: new Set() };
   let s = null;
 
   function newWorld(save) {
-    const player = createPlayer({ stage: save?.stage ?? 1, x: save?.x ?? WORLD.start.x, y: save?.y, food: save?.food ?? 0 });
+    const player = createPlayer({ stage: save?.stage ?? 1, x: save?.x ?? startX(save?.stage ?? 1), y: save?.y, food: save?.food ?? 0 });
     const world = {
       time: 0, player, creatures: [], humans: createHumans(save?.harm ?? 0), ship: createShip(save?.done ?? false),
       cam: cameraFor(player, renderer.view()), bits: [], inks: [], roars: [], hurtFlash: 0, evolveFlash: 0,
@@ -283,7 +283,7 @@ function start(arts) {
       get state() { return s; },
       set(patch) { s = { ...s, ...patch }; },
       begin, update, render, evolve, revive,
-      stage(n) { s = newWorld({ stage: n, food: 0, x: s?.player.x ?? WORLD.start.x, y: undefined, harm: s?.humans.harm ?? 0, done: false }); },
+      stage(n) { s = newWorld({ stage: n, food: 0, x: startX(n), y: undefined, harm: s?.humans.harm ?? 0, done: false }); },
     };
   }
 }

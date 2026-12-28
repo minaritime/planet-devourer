@@ -120,7 +120,12 @@ export const FORCES = [[], [], ['search', 'search'], ['search', 'patrol', 'patro
 export const NAVY_HUES = [0, 70, 160, 250];   // 각국 해군은 국기 대신 선체 빛깔(원화에 입히는 색조 각도)로 나눈다
 
 /** 바다: 가로(m), 바닥(게임 속 깊이 y), 해구와 침몰선. 인간은 화면 수심 200 m 안쪽(y 2.3 m 위)의 표층에 산다 */
-export const WORLD = { w: 6000, floor: 3000, trench: { x: 4700, half: 520, depth: 5000 }, start: { x: 1500 } };
+export const WORLD = { w: 6000, floor: 3000, trench: { x: 4700, half: 520, depth: 5000 } };
+/** 해안 비탈: x 에서 오른쪽으로 갈수록 slope 만큼 깊어진다. 비탈은 어느 크기에서 봐도 같아 보여서, 몇 단계든 근처에 내 몸에 맞는 바닥이 있다.
+ *  steepen: 해안에서 이만큼(m) 멀어지면 비탈이 두 배로 가팔라진다(깊은 평원과 해구 앞에서 끝나게).
+ *  bumps: [잔물결 촘촘함, 세기, 어긋남] 겹. 촘촘함이 클수록 잘다(물 깊이에 견준 크기라 어느 크기에서나 울퉁불퉁하다). */
+export const COAST = { x: 400, slope: 0.45, steepen: 800, water: 1.5, view: 2.5,
+  bumps: [[7, 0.35, 0.3], [23, 0.35, 2.1], [71, 0.35, 4.4], [211, 0.3, 1.7]] };   // water: 몸길이의 이만큼보다 얕은 물엔 못 들어간다, view: 시작할 때 바닥까지 몸길이
 /** 침몰선: 원화(ship) 비율로 높이를 정하고, 부술 벽은 원화의 금 간 철판 자리(배 가운데 기준, 길이와 높이의 비) */
 export const SHIP = { x: 4700, length: 320, height: 320 * 454 / 1534, wall: [-0.04, 0.34], boss: { name: '침몰선의 주인', size: 52, art: 'g2', bites: 3 } };
 

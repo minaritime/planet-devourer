@@ -9,6 +9,7 @@ import { drawBits, drawDarkness, drawFlash, drawInk, drawRipples, drawRoars, dra
 import { shipPose } from './ship.js';
 import { GIANT_LOOK, createBackdrop, stepBackdrop } from './backdrop.js';
 import { dangerOf, drawDanger } from './danger.js';
+import { createDecor } from './decor.js';
 
 export const VIEW_H = 1000;
 const DETAIL = { other: 0.45, hero: 1 };
@@ -19,11 +20,12 @@ const LIGHT = { body: 1.6, glowing: 1.3, lure: 0.9, torch: 7, rsub: 28, search: 
 const bodyPoints = (mesh) => mesh.points.flatMap((p, i) => (
   (p.part === 'lower' || p.part === 'upper') && Math.abs(p.y - p.mid) < p.half * 0.55 ? [i] : []));
 
-export function createRenderer(layers, arts, flats) {
+export function createRenderer(layers, arts, flats, decorArts) {
   const back = layers.back.getContext('2d');
   const front = layers.front.getContext('2d');
   const shade = document.createElement('canvas');
   const painter = createPainter(layers.fish);
+  const decor = createDecor(decorArts);
   const textures = new Map([...arts].map(([key, art]) => [key, painter.texture(art.image)]));
   const cache = new Map();
   const modelOf = (key, detail) => {
@@ -99,7 +101,7 @@ export function createRenderer(layers, arts, flats) {
     if (last) shift = { x: shift.x + (cam.x - last.x) * cam.ppm, y: shift.y + (cam.y - last.y) * cam.ppm };
     last = { x: cam.x, y: cam.y };
     back.clearRect(0, 0, view.w, view.h);
-    drawScenery(back, { cam, view, time, ship, humans: state.humans, shift, flats });
+    drawScenery(back, { cam, view, time, ship, humans: state.humans, shift, flats, decor });
     painter.begin(view);
     backdrop = stepBackdrop(backdrop, { time, stage: player.stage, shift, view });
     if (backdrop.giant) paintGiant(backdrop.giant, cam);

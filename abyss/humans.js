@@ -1,5 +1,5 @@
 /** 인간: 경계도(본 몫 + 해친 몫), 배와 잠수부, 해경과 군대의 무기 */
-import { ALERT, FORCES, HUMANS, NAVY_HUES, NOTICE_FROM } from './data.js';
+import { ALERT, COAST, FORCES, HUMANS, NAVY_HUES, NOTICE_FROM } from './data.js';
 import { shownDepth } from './world.js';
 
 const CIVIL = ['diver', 'diver', 'boat', 'fishing', 'rsub'];
@@ -86,7 +86,7 @@ function moveUnit(u, player, level, dt) {
   const speed = paceOf(u, player) * (running ? 1.6 : 1) * (u.force && Math.abs(goal - u.x) < u.def.size * 0.4 ? 0.1 : 1);
   const depthGoal = u.def.depth ? Math.min(u.def.depth[1], Math.max(u.def.depth[0], u.force ? player.y : u.y)) : u.y;
   const y = running && u.kind === 'diver' ? u.y - dt * 0.5 : u.y + Math.sign(depthGoal - u.y) * Math.min(Math.abs(depthGoal - u.y), dt * speed * 0.3);
-  return { ...u, dir, x: u.x + dir * speed * dt, y, cool: u.cool - dt, cool2: u.cool2 - dt, bite: Math.max(0, u.bite - dt) };
+  return { ...u, dir, x: Math.max(COAST.x + u.def.size * 0.6, u.x + dir * speed * dt), y, cool: u.cool - dt, cool2: u.cool2 - dt, bite: Math.max(0, u.bite - dt) };
 }
 
 /** 날아가는 무기를 움직이고, 터진 자리와 나를 맞힌 횟수를 돌려준다 */
