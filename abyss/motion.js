@@ -8,6 +8,14 @@ export const BUILDS = { small: quick(BUILD.small), giant: quick(BUILD.giant) };
 export const GIANT_FROM = 16;
 export const buildOf = (stage) => (stage >= GIANT_FROM ? BUILDS.giant : BUILDS.small);
 
+const NORMAL_PACE = 2.6;        // 보통 생물이 가는 빠르기(초당 몸길이)
+const CALMEST = 0.15;
+/** 제 몸길이에 비해 느리게 가는 거인은 꼬리도 그만큼 천천히 친다(안 그러면 제자리에서 꾸물거린다) */
+export const calmBuild = (build, bodyPerSec) => {
+  const calm = Math.max(CALMEST, Math.min(1, bodyPerSec / NORMAL_PACE));
+  return { ...build, beat: build.beat.map((b) => b * calm) };
+};
+
 export const newSwimmer = (options) => createFish({ side: Math.random() < 0.5 ? 1 : -1, ...options });
 
 /** fish.size(m), fish.speed(m/s) 인 물고기를 target 쪽으로 한 걸음 */

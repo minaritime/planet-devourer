@@ -1,6 +1,6 @@
 /** 배경 거인: 멀리서 흐릿하게 지나가는 아주 큰 생물. 닿지 않는 그림이라 화면 단위(가운데가 0)로 산다 */
 import { CREATURES } from './data.js';
-import { buildOf, newSwimmer, swimToward } from './motion.js';
+import { buildOf, calmBuild, newSwimmer, swimToward } from './motion.js';
 
 const GIANT = {
   above: 9,                 // 내 단계보다 이만큼 위의 생물(약 60배 이상)
@@ -24,7 +24,7 @@ function spawn(stage, view) {
   const size = view.h * rand(...GIANT.length);
   const speed = view.h * GIANT.pace;
   const fish = newSwimmer({
-    x: -dir * (view.w / 2 + size * 0.6), y: rand(-1, 1) * view.h * GIANT.spread, size, speed, build: buildOf(type.stage),
+    x: -dir * (view.w / 2 + size * 0.6), y: rand(-1, 1) * view.h * GIANT.spread, size, speed, build: calmBuild(buildOf(type.stage), speed / size),
   });
   return { ...fish, side: dir, face: dir, vx: dir * speed, art: type.art, dir };
 }

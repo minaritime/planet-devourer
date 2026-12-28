@@ -2,7 +2,7 @@
 import { isBiting, startLunge } from '../deep-art/fish.js';
 import { CREATURES, HUNTS, SPEED_BL } from './data.js';
 import { clamp, habitat, keepInSea } from './world.js';
-import { buildOf, newSwimmer, swimToward } from './motion.js';
+import { buildOf, calmBuild, newSwimmer, swimToward } from './motion.js';
 
 const POPULATION = 34;
 const ZONE = 2.0;              // 생물을 두는 범위: 화면 크기의 이만큼(배)
@@ -17,7 +17,7 @@ const FLEE_PACE = 0.85;
 const DRIFT_SPEED = 0.3;       // 떠다니는 것들의 빠르기(초당 몸길이)
 const WEIGHT = { prey: 3, near: 1.3, far: 0.7 };
 // 지나가는 거인: 나보다 6~8단계 위(15~40배) 생물이 가끔 화면을 가로지른다. 나를 노리지 않지만 입 앞에 있으면 삼킨다
-const PASS = { stages: [6, 8], first: [5, 10], every: [14, 28], pace: 1.1, spread: 0.4, gulp: 0.06 };
+const PASS = { stages: [6, 8], first: [5, 10], every: [14, 28], pace: 0.45, spread: 0.4, gulp: 0.06 };   // pace: 내 빠르기의 이만큼(커서 느릿하게 지나간다)
 const rand = (a, b) => a + Math.random() * (b - a);
 let nextId = 1;
 
@@ -77,7 +77,7 @@ export function sendPasser(player, cam) {
   const at = keepInSea(cam.x - dir * (cam.w / 2 + c.size * 0.55), player.y + rand(-1, 1) * cam.h * PASS.spread, c.size);
   const base = player.speed * PASS.pace;
   return {
-    ...c, ...at, side: dir, face: dir, vx: dir * base, base, speed: base,
+    ...c, ...at, side: dir, face: dir, vx: dir * base, base, speed: base, build: calmBuild(c.build, base / c.size),
     mode: 'pass', passing: dir, goal: { x: at.x + dir * (cam.w + c.size * 4), y: at.y },
   };
 }

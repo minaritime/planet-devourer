@@ -6,6 +6,7 @@
  * - 갓 깬 치어는 장어형으로 헤엄친다. 편모는 세포 몸은 그대로 두고 꼬리 실만 빠르게 친다.
  * 옆으로 흔들리는 것은 화면 깊이 방향이라, 마디가 꺾인 만큼 짧아 보이고 빛이 바뀐다(rig.js).
  * inPlane 은 그 꺾임을 화면 안 물결로도 조금 보여 주는 몫.
+ * 고래는 꼬리를 위아래로 치므로 옆에서 보면 꺾임이 모두 화면 안에 보인다. 앞몸은 거의 굳어 있고 꼬리자루와 꼬리만 크게 움직인다.
  */
 const quad = (head, low, tail) => {
   const a2 = (low - head - 0.2 * (tail - head)) / (0.04 - 0.2);
@@ -23,6 +24,7 @@ const STYLES = {
   anguilliform: { name: 'anguilliform', lambda: 0.6, env: expo(0.1, 1.1), inPlane: 0.55, beat: 1 },
   subcarangiform: { name: 'subcarangiform', lambda: 0.85, env: quad(0.02, 0.008, 0.1), inPlane: 0.3, beat: 1 },
   carangiform: { name: 'carangiform', lambda: 1.05, env: quad(0.015, 0.004, 0.09), inPlane: 0.22, beat: 1 },
+  cetacean: { name: 'cetacean', lambda: 1.3, env: expo(0.09, 4), inPlane: 1, beat: 1 },
 };
 const LARVAE = [4, 5, 6];
 const SLENDER = 5.8;   // 이보다 가늘고 길면 장어형

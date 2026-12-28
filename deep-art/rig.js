@@ -128,6 +128,7 @@ function undulate(style, s, phase, power) {
   const phi = phase - k * s;
   const slope = power * (style.env.slope(s) * Math.sin(phi) - style.env.at(s) * k * Math.cos(phi));
   const tail = power * LIVE.tailFlex * smooth(LIVE.tailFrom, 1, s) * Math.sin(phi - Math.PI / 2);
+  if (style.name === 'cetacean') return { yaw: 0, sway: style.inPlane * slope + tail * 0.6 };   // 위아래로 치는 꼬리: 모두 화면 안
   return { yaw: Math.atan(slope) + tail, sway: style.inPlane * slope };
 }
 
