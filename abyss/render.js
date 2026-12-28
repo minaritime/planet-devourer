@@ -8,6 +8,7 @@ import { drawScenery, screenOf, waterColor } from './scenery.js';
 import { drawBits, drawDarkness, drawFlash, drawInk, drawRipples, drawRoars, drawWeapons, drawWounds } from './overlay.js';
 import { shipPose } from './ship.js';
 import { GIANT_LOOK, createBackdrop, stepBackdrop } from './backdrop.js';
+import { dangerOf, drawDanger } from './danger.js';
 
 export const VIEW_H = 1000;
 const DETAIL = { other: 0.45, hero: 1 };
@@ -120,6 +121,7 @@ export function createRenderer(layers, arts, flats) {
     drawDarkness(front, shade, { cam, view, lights: lightsOf(state, toScreen, cam.ppm, hero.mouth) });
     if (player.ab.lateral) drawRipples(front, shown, player, toScreen, cam.ppm, time);
     drawRoars(front, state.roars, toScreen, cam.ppm);
+    drawDanger(front, view, dangerOf(state, mouths), time);
     drawFlash(front, view, 'rgba(120,20,20,A)', state.hurtFlash * 0.35);
     drawFlash(front, view, 'rgba(225,235,230,A)', state.evolveFlash * 0.6);
     return { mouths, mouth: hero.mouth, bossMouth };
