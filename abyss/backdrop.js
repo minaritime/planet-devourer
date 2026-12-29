@@ -24,7 +24,7 @@ function spawn(stage, view) {
   const size = view.h * rand(...GIANT.length);
   const speed = view.h * GIANT.pace;
   const fish = newSwimmer({
-    x: -dir * (view.w / 2 + size * 0.6), y: rand(-1, 1) * view.h * GIANT.spread, size, speed, build: calmBuild(buildOf(type.stage), speed / size),
+    x: -dir * (view.w / 2 + size * 0.6), y: rand(-1, 1) * view.h * GIANT.spread, size, speed, build: calmBuild(buildOf(type.stage), speed / size, type.whale),
   });
   return { ...fish, side: dir, face: dir, vx: dir * speed, art: type.art, dir };
 }

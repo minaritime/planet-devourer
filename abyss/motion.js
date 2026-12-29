@@ -9,10 +9,10 @@ export const GIANT_FROM = 16;
 export const buildOf = (stage) => (stage >= GIANT_FROM ? BUILDS.giant : BUILDS.small);
 
 const NORMAL_PACE = 2.6;        // 보통 생물이 가는 빠르기(초당 몸길이)
-const CALMEST = 0.15;
+const CALMEST = { whale: 0.15, other: 0.6 };   // 고래만 아주 느긋하게, 나머지는 지느러미가 눈에 띄게 움직인다
 /** 제 몸길이에 비해 느리게 가는 거인은 꼬리도 그만큼 천천히 친다(안 그러면 제자리에서 꾸물거린다) */
-export const calmBuild = (build, bodyPerSec) => {
-  const calm = Math.max(CALMEST, Math.min(1, bodyPerSec / NORMAL_PACE));
+export const calmBuild = (build, bodyPerSec, whale) => {
+  const calm = Math.max(whale ? CALMEST.whale : CALMEST.other, Math.min(1, bodyPerSec / NORMAL_PACE));
   return { ...build, beat: build.beat.map((b) => b * calm) };
 };
 

@@ -77,7 +77,7 @@ export function sendPasser(player, cam) {
   const at = keepInSea(cam.x - dir * (cam.w / 2 + c.size * 0.55), player.y + rand(-1, 1) * cam.h * PASS.spread, c.size);
   const base = player.speed * PASS.pace;
   return {
-    ...c, ...at, side: dir, face: dir, vx: dir * base, base, speed: base, build: calmBuild(c.build, base / c.size),
+    ...c, ...at, side: dir, face: dir, vx: dir * base, base, speed: base, build: calmBuild(c.build, base / c.size, type.whale),
     mode: 'pass', passing: dir, goal: { x: at.x + dir * (cam.w + c.size * 4), y: at.y },
   };
 }

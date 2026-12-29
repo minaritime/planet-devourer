@@ -1,9 +1,9 @@
 /** 한 장면 그리기: 뒤 배경(2D) → 생물(WebGL, 원화를 휜다) → 앞 화면(2D, 어둠과 빛) */
-import { createPainter } from '../deep-art/gl.js';
+import { GROUND_STEPS, createPainter } from '../deep-art/gl.js';
 import { buildMesh, deform } from '../deep-art/rig.js';
 import { poseOf } from '../deep-art/fish.js';
-import { SHIP } from './data.js';
-import { shownDepth } from './world.js';
+import { SHIP, WORLD } from './data.js';
+import { floorAt, shownDepth } from './world.js';
 import { drawScenery, screenOf, waterColor } from './scenery.js';
 import { drawBits, drawDarkness, drawFlash, drawInk, drawRipples, drawRoars, drawWeapons, drawWounds } from './overlay.js';
 import { shipPose } from './ship.js';
@@ -66,12 +66,20 @@ export function createRenderer(layers, arts, flats, decorArts) {
     return { at: [x, y], scale: k * cam.ppm, mouth: { x: fish.x + tip[0] * k, y: fish.y + tip[1] * k } };
   }
 
-  /** 멀리 지나가는 배경 거인(화면 단위, 물빛에 흐리게) */
-  function paintGiant(giant, cam) {
+  /** 화면 가로 칸마다 바닥 높이(화면 높이 비) */
+  const groundLine = (cam, toScreen) => Float32Array.from({ length: GROUND_STEPS }, (_, k) => {
+    const x = cam.x + (((k + 0.5) / GROUND_STEPS) - 0.5) * cam.w;
+    return toScreen(x, floorAt(Math.min(WORLD.w, Math.max(0, x))))[1] / view.h;
+  });
+
+  /** 멀리 지나가는 배경 거인(화면 단위, 물빛에 흐리게). 바닥 너머에 있으니 바닥 선 아래는 가려진다 */
+  function paintGiant(giant, cam, toScreen) {
     const model = modelOf(giant.art, DETAIL.other);
     deform(model.rig, model.mesh, poseOf(giant));
     const water = waterColor(shownDepth(Math.max(0, cam.y))).map((v) => v / 255);
+    painter.ground(groundLine(cam, toScreen));
     painter.draw(model, { x: giant.x + view.w / 2, y: giant.y + view.h / 2, scale: giant.size / model.rig.w, water, ...GIANT_LOOK });
+    painter.ground(null);
   }
 
   function lightsOf(state, toScreen, ppm, heroMouth) {
@@ -104,7 +112,7 @@ export function createRenderer(layers, arts, flats, decorArts) {
     drawScenery(back, { cam, view, time, ship, humans: state.humans, shift, flats, decor });
     painter.begin(view);
     backdrop = stepBackdrop(backdrop, { time, stage: player.stage, shift, view });
-    if (backdrop.giant) paintGiant(backdrop.giant, cam);
+    if (backdrop.giant) paintGiant(backdrop.giant, cam, toScreen);
     const mouths = new Map();
     const shown = creatures.filter((c) => visible(cam, c)).sort((a, b) => b.size - a.size);
     for (const c of shown) {

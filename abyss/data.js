@@ -62,7 +62,7 @@ export const BAND = 60;              // stage 의 먹이는 대략 수면에서 
  * 생물: [먹을 수 있게 되는 단계, 이름, 원화(abyss/assets 이름), 크기, 성질]. 크기는 그 단계 몸길이의 배.
  * 원화는 원화/심연모드/ 의 먹이 도감(deep-art/tools/cut_abyss.py 로 오림). 새끼는 어른 그림을 작게 쓴다.
  * 촉수 생물(해파리, 오징어, 문어)은 사용자 취향에 맞춰 빼고 촉수 없는 심해 생물로 바꿨다(12/27).
- * 성질: drift 떠다님(사냥 안 함), gentle 큰 것을 안 노림, glow 몸빛, ambush 기다렸다 덮침
+ * 성질: drift 떠다님(사냥 안 함), gentle 큰 것을 안 노림, glow 몸빛, ambush 기다렸다 덮침, whale 고래(느리게 지나갈 때 꼬리도 천천히)
  */
 const RAW = [
   [1, '세균 덩이', 'a01', 0.55, 'drift'], [1, '규조류', 'a02', 0.8, 'drift'], [1, '와편모조류', 'a03', 0.9, 'drift'],
@@ -82,14 +82,14 @@ const RAW = [
   [21, '풍선장어', 'c05', 0.9, ''], [21, '은상어', 'c08', 0.8, ''], [22, '주름상어 새끼', 'd01', 0.9, ''],
   [23, '주름상어', 'd01', 0.9, ''], [23, '산갈치 새끼', 'd02', 0.8, ''], [24, '육아가미상어', 'd03', 0.9, ''],
   [25, '그린란드상어', 'd04', 0.9, ''], [25, '실러캔스', 'd05', 0.8, ''],
-  [26, '산갈치', 'd02', 0.9, ''], [26, '메가마우스상어', 'd06', 0.85, ''], [27, '범고래', 'e01', 0.9, ''],
-  [28, '고래상어', 'e02', 0.9, 'gentle'], [29, '향유고래', 'e03', 0.9, ''], [30, '대왕고래', 'e04', 0.9, 'gentle'],
+  [26, '산갈치', 'd02', 0.9, ''], [26, '메가마우스상어', 'd06', 0.85, ''], [27, '범고래', 'e01', 0.9, 'whale'],
+  [28, '고래상어', 'e02', 0.9, 'gentle'], [29, '향유고래', 'e03', 0.9, 'whale'], [30, '대왕고래', 'e04', 0.9, 'gentle whale'],
   [32, '해구의 그림자', 'e05', 0.95, 'glow'],
 ];
 export const CREATURE_ARTS = [...new Set(RAW.map((r) => r[2]))];
 export const CREATURES = RAW.map(([stage, name, art, f, traits], id) => ({
   id, stage, name, art, size: sizeOf(Math.min(stage, STAGE_COUNT)) * (stage > STAGE_COUNT ? 2.6 : f),
-  drift: traits.includes('drift'), gentle: traits.includes('gentle'), glow: traits.includes('glow'), ambush: traits.includes('ambush'),
+  drift: traits.includes('drift'), gentle: traits.includes('gentle'), glow: traits.includes('glow'), ambush: traits.includes('ambush'), whale: traits.includes('whale'),
 }));
 
 export const EAT = 1;                // 나보다 이만큼(배)까지 먹는다(턱 능력으로 늘어남)

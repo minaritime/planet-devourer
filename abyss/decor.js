@@ -1,12 +1,13 @@
 /** 바다 장식: 실제 크기가 정해진 것들을 크기별 층으로 깔아, 내가 커지면 작은 것은 점이 되고 큰 것이 새로 보인다.
  *  자리는 저장하지 않고 (층, 칸) 번호로 매번 똑같이 정한다. 그림이 없는 장식은 건너뛴다. */
 import { DECOR } from './decorData.js';
-import { COAST } from './data.js';
+import { COAST, WORLD } from './data.js';
 import { floorAt, shownDepth } from './world.js';
 
 const TIER = { base: 0.00005, ratio: 2, count: 25 };         // 층 크기: 0.05 mm 부터 두 배씩
 const SHOW = { minPx: 5, fadeIn: 14, fadeOut: [1.0, 1.3] };   // 화면에서 이 픽셀보다 작으면 안 그림, fadeOut 은 화면 높이 배수
-const FLOOR = { spacing: 2.2, chance: 0.75, sink: 0.1, fill: 0.6, alpha: 0.92 };  // fill: 그 자리 물 깊이의 이만큼보다 큰 것은 안 놓음
+const FLOOR = { spacing: 2.2, chance: 0.75, sink: 0.08, fill: 0.6, alpha: 0.92, buried: 0.6 };  // buried: 이보다 많이 묻히면 안 놓음
+const SEAT = { lie: 0.85, stand: 0.4, tilt: 0.45, probes: 5 };   // 바닥에 닿는 폭(그림 폭의 비), 눕는 것의 최대 기울기(rad)  // fill: 그 자리 물 깊이의 이만큼보다 큰 것은 안 놓음
 const FLOAT = { spacing: 15, chance: 0.3, bob: 0.3, alpha: 0.8 };
 const SWAY = { lean: 0.16, speed: [0.55, 1.1], slices: 14 };
 const DEEP_FROM = 400;           // 화면 수심(m)이 이보다 깊은 바닥에만 깊은 바다 장식
@@ -79,6 +80,20 @@ function drawSwaying(c, img, x, base, w, h, flip, d, seed, time) {
   }
 }
 
+/** 비탈에 앉히기: 닿는 폭 아래 바닥을 몇 군데 재어, 눕는 것은 비탈만큼 기울이고
+ *  어디에도 뜬 곳이 없도록 가장 깊은 곳까지 내린다(묻힌 부분은 바닥 선에서 잘린다) */
+function seatOf(x, wide, upright) {
+  const half = (wide * (upright ? SEAT.stand : SEAT.lie)) / 2;
+  const probes = Array.from({ length: SEAT.probes }, (_, k) => {
+    const px = x + half * ((2 * k) / (SEAT.probes - 1) - 1);
+    return [px - x, floorAt(px)];
+  });
+  const [first, last] = [probes[0], probes[probes.length - 1]];
+  const tilt = upright ? 0 : Math.max(-SEAT.tilt, Math.min(SEAT.tilt, Math.atan2(last[1] - first[1], last[0] - first[0] || 1)));
+  const k = Math.tan(tilt);
+  return { y: Math.max(...probes.map(([dx, y]) => y - dx * k)), tilt, ground: floorAt(x) };
+}
+
 function drawGround(c, s, list, i) {
   const { cam, view, toScreen, time, arts } = s;
   const t = tierSize(i);
@@ -100,19 +115,24 @@ function drawGround(c, s, list, i) {
     const px = size * cam.ppm;
     const fade = fadeOf(px, view);
     if (fade <= 0) continue;
+    const seat = seatOf(x, art.w * scale, d.upright);
+    if (seat.y - seat.ground > art.h * scale * FLOOR.buried) continue;
     const w = art.w * scale * cam.ppm;
     const h = art.h * scale * cam.ppm;
-    const [sx, sy] = toScreen(x, floor);
+    const [sx, sy] = toScreen(x, seat.y);
     const base = sy + h * FLOOR.sink;
-    if (sx + w < 0 || sx - w > view.w || base - h > view.h || base < 0) continue;
+    if (sx + w < 0 || sx - w > view.w || base - h > view.h || base + h < 0) continue;
     const img = levelFor(art, Math.max(w, h));
     const flip = hash(i, n, 5) < 0.5;
     c.globalAlpha = fade * FLOOR.alpha;
-    if (d.sway > 0) { drawSwaying(c, img, sx, base, w, h, flip, d, hash(i, n, 6), time); continue; }
     c.save();
-    c.translate(sx, 0);
-    if (flip) c.scale(-1, 1);
-    c.drawImage(img, -w / 2, base - h, w, h);
+    c.translate(sx, base);
+    c.rotate(seat.tilt);
+    if (d.sway > 0) drawSwaying(c, img, 0, 0, w, h, flip, d, hash(i, n, 6), time);
+    else {
+      if (flip) c.scale(-1, 1);
+      c.drawImage(img, -w / 2, -h, w, h);
+    }
     c.restore();
   }
 }
@@ -152,6 +172,22 @@ function drawFloating(c, s, list, i) {
   }
 }
 
+const CLIP_STEPS = 160;
+/** 바닥 선 위(물)만 남긴다: 바닥에 묻힌 밑동과 비탈 너머는 바닥에 가려진다 */
+function clipToWater(c, cam, view, toScreen) {
+  const left = cam.x - cam.w / 2;
+  c.beginPath();
+  c.moveTo(-10, -10);
+  for (let k = 0; k <= CLIP_STEPS; k++) {
+    const x = left + (cam.w * k) / CLIP_STEPS;
+    const [sx, sy] = toScreen(x, floorAt(Math.min(WORLD.w, Math.max(0, x))));
+    c.lineTo(sx, sy);
+  }
+  c.lineTo(view.w + 10, -10);
+  c.closePath();
+  c.clip();
+}
+
 /** 장식 그리기: 큰 층부터(뒤) 작은 층(앞) 순서 */
 export function createDecor(arts) {
   const tiers = tiersOf(arts);
@@ -159,6 +195,7 @@ export function createDecor(arts) {
     if (!arts.size) return;
     const s = { cam, view, toScreen, time, arts };
     c.save();
+    clipToWater(c, cam, view, toScreen);
     for (let i = TIER.count - 1; i >= 0; i--) {
       const px = tierSize(i) * cam.ppm;
       if (px * TIER.ratio < SHOW.minPx || px / TIER.ratio > SHOW.fadeOut[1] * view.h) continue;
