@@ -4,9 +4,9 @@ import { DECOR } from './decorData.js';
 import { COAST } from './data.js';
 import { floorAt, shownDepth } from './world.js';
 
-const TIER = { base: 0.0002, ratio: 2, count: 22 };          // 층 크기: 0.2 mm 부터 두 배씩
-const SHOW = { minPx: 5, fadeIn: 14, fadeOut: [0.9, 1.6] };   // 화면에서 이 픽셀보다 작으면 안 그림, fadeOut 은 화면 높이 배수
-const FLOOR = { spacing: 2.2, chance: 0.6, sink: 0.1, fill: 0.6, alpha: 0.92 };  // fill: 그 자리 물 깊이의 이만큼보다 큰 것은 안 놓음
+const TIER = { base: 0.00005, ratio: 2, count: 25 };         // 층 크기: 0.05 mm 부터 두 배씩
+const SHOW = { minPx: 5, fadeIn: 14, fadeOut: [1.0, 1.3] };   // 화면에서 이 픽셀보다 작으면 안 그림, fadeOut 은 화면 높이 배수
+const FLOOR = { spacing: 2.2, chance: 0.75, sink: 0.1, fill: 0.6, alpha: 0.92 };  // fill: 그 자리 물 깊이의 이만큼보다 큰 것은 안 놓음
 const FLOAT = { spacing: 15, chance: 0.3, bob: 0.3, alpha: 0.8 };
 const SWAY = { lean: 0.16, speed: [0.55, 1.1], slices: 14 };
 const DEEP_FROM = 400;           // 화면 수심(m)이 이보다 깊은 바닥에만 깊은 바다 장식
