@@ -1456,6 +1456,7 @@ function drawParts(S, I) {
     } };
 
   // 픽셀랩으로 뽑은 그림: 통째로 등뼈를 따라 휜다. [길이, 고정하는 줄, 꼬리지느러미 줄, 휘기 시작하는 비율, 꼬리 각도, 물결 수, 머리 흔들림]
+  if (I.elderdragon) I.elderdragon = cut(I.elderdragon, (x, y) => y < 60 || Math.abs(x - 39.5) <= (80 - y) * 0.28);   // 그림 끝에서 잘린 꼬리를 뾰족하게
   const WHOLE = {
     glowfang: [62, 20, 50, 0.4, 0.7, 0.6, 0.06], seabeast: [62, 24, 50, 0.45, 0.6, 0.55, 0.05], abyssdragon: [76, 22, 76, 0.42, 0.32, 0.55, 0.03],
     elderdragon: [76, 26, 76, 0.45, 0.5, 0.6, 0.04], leviathan: [78, 30, 76, 0.45, 0.6, 0.6, 0.04],
@@ -1874,7 +1875,7 @@ function makeScreens(renderer, actions, getProfile) {
     const profile = getProfile(), open = isUnlocked(profile, id), record = profile.records[id], info = id === CHAOS.id ? CHAOS : HABITATS[id];
     const left = NORMAL.filter((h) => !profile.cleared.includes(h)).length;
     const state = open ? (record ? `완주 ${record.clears}번, 최고 ${clock(record.best)}` : '도전 가능') : id === CHAOS.id ? `남은 서식지 ${left}곳` : '심해 완주 필요';
-    const b = button('', () => actions.start(id), 'card'), form = id === CHAOS.id ? null : formOf(id, open ? 7 : 1);
+    const b = button('', () => (actions.hasSaved() ? screens.confirmStart(id) : actions.start(id)), 'card'), form = id === CHAOS.id ? null : formOf(id, open ? 7 : 1);
     b.disabled = !open; b.style.setProperty('--tone', info.color);
     b.append(form ? picture(form, 96, !profile.codex[id].includes(7)) : el('div.rift'), el('strong', info.name), el('small', state));
     if (profile.cleared.includes(id)) b.append(el('em', '완주'));
@@ -1887,6 +1888,7 @@ function makeScreens(renderer, actions, getProfile) {
     return card;
   }
   const screens = {
+    confirmStart(id) { show('settings', '새로 시작', el('p', '진행 중인 게임이 지워집니다.'), row(button('이어하기', actions.resumeSaved, 'main'), button('새로 시작', () => actions.start(id), 'danger'), button('뒤로', screens.habitats))); },
     hide() { box.hidden = true; box.replaceChildren(); },
     menu(canContinue) {
       show('menu', '괴수 진화', row(...(canContinue ? [button('이어하기', actions.resumeSaved, 'main')] : []), button('게임 시작', screens.habitats, canContinue ? 'sub' : 'main'), button('괴수 도감', () => screens.codex('sea')), button('설정', () => screens.settings(actions.menu)), hubLink()));
@@ -1967,7 +1969,7 @@ function run(art) {
   const start = (mode) => { enter(makeWorld(makeRun(mode, newSeed()))); keep(discover(profile, world.run.origin, 1)); screens.hide(); announce(); save(); };
   const toMenu = () => { if (world) save(); enter(makeWorld(makeRun('sea', newSeed()), 0, { mode: 'menu' })); screens.menu(store.hasRun()); };
   const screens = makeScreens(renderer, {
-    start, restart: () => start(world.run.mode), menu: toMenu,
+    start, hasSaved: () => store.hasRun(), restart: () => start(world.run.mode), menu: toMenu,
     resume() { paused = false; screens.hide(); },
     resumeSaved() { const w = store.loadRun(); if (!w) { store.dropRun(); banner('저장된 게임을 읽지 못했습니다'); toMenu(); return; } enter(w); paused = true; screens.pause(); },
     setting(change) { keep({ ...profile, settings: { ...profile.settings, ...change } }); applySettings(); },
