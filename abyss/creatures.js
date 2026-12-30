@@ -45,7 +45,7 @@ export function createCreature(type, x, y) {
   const speed = size * (type.drift ? DRIFT_SPEED : SPEED_BL * rand(0.75, 1));
   return {
     ...newSwimmer({ x, y, size, speed, build: buildOf(type.stage) }),
-    id: nextId++, type, base: speed, mode: 'roam', modeLeft: rand(1, 4), goal: null, stun: 0, freeze: 0,
+    id: nextId++, type, base: speed, mode: 'roam', modeLeft: rand(1, 4), goal: null, stun: 0, freeze: 0, full: 0, prey: null,
   };
 }
 
@@ -106,53 +106,137 @@ function roamGoal(c) {
   return keepInSea(c.x + rand(-6, 6) * c.size, clamp(c.y + rand(-2, 2) * c.size, top, bottom), c.size);
 }
 
-/** 이번 걸음의 마음가짐: roam 돌아다님, hunt 쫓음, rest 포기하고 쉼, flee 달아남, lured 빛 미끼에 끌림 */
-function nextMode(c, player, dist, ctx) {
+/** 포식자는 나만 노리지 않는다: 감각 안에서 가장 가까운 먹이(나 또는 자기보다 작은 생물)를 쫓는다.
+ *  먹이를 삼키면 배불러 한동안 아무것도 노리지 않고, 나를 문 뒤에는 물러났다가 쉰다 */
+const FULL = [6, 10];          // 배부른 시간(초)
+const FULL_PACE = 0.35;        // 배부를 때 헤엄 빠르기(제 빠르기의 배)
+const RETREAT = 2.5;           // 나를 문 뒤 물러나는 시간(초)
+const STICK = 0.8;             // 쫓던 먹이는 이만큼 가깝게 쳐서 자꾸 바꾸지 않는다
+const FAVOR_ME = 0.6;          // 나는 이만큼 가깝게 친다(움직이는 큰 먹이라 더 눈에 띈다)
+const PREY_FLEE = 1.4;         // 쫓기는 생물이 달아나는 빠르기(제 빠르기의 배)
+const SWALLOW = { reach: 0.45, mouth: 0.04, biting: 0.1, tip: 0.45 };   // 먹이 삼키는 거리(먹이·포식자 몸길이의 배), tip: 입 자리를 모를 때 어림
+
+const isHunter = (c) => !isPasser(c) && !c.type.drift && !c.type.gentle;
+const canHunt = (c, o) => o !== c && !isPasser(o) && c.size / o.size >= HUNTS[0] && c.size / o.size <= HUNTS[1];
+const isCalm = (c) => c.full > 0 || c.stun > 0 || c.freeze > 0 || c.mode === 'rest' || c.mode === 'retreat';
+const ME = 'me';
+
+/** 쫓을 먹이: ME, 생물 id, 없으면 null */
+function preyOf(c, creatures, player, ctx) {
+  if (!isHunter(c) || isCalm(c)) return null;
+  const sense = (c.type.ambush ? c.size * 3 : c.size * SENSE * ctx.sight) * (c.mode === 'hunt' ? 1.6 : 1);
+  const stick = (id) => (c.prey === id ? STICK : 1);
+  let best = null;
+  let bestGap = sense;
+  if (isThreat(c, player) && !ctx.hidden) {
+    const gap = (Math.hypot(player.x - c.x, player.y - c.y) / player.ab.stealth) * stick(ME) * FAVOR_ME;
+    if (gap < bestGap) { best = ME; bestGap = gap; }
+  }
+  for (const o of creatures) {
+    if (!canHunt(c, o)) continue;
+    const gap = Math.hypot(o.x - c.x, o.y - c.y) * stick(o.id);
+    if (gap < bestGap) { best = o.id; bestGap = gap; }
+  }
+  return best;
+}
+
+/** 이번 걸음의 마음가짐: roam 돌아다님, hunt 쫓음, full 배부름, retreat 나를 물고 물러남, rest 쉼, flee 달아남, lured 빛 미끼에 끌림 */
+function nextMode(c, player, dist, ctx, aim) {
   const left = c.modeLeft - ctx.dt;
-  const threat = isThreat(c, player) && !ctx.hidden;
-  const sense = c.size * SENSE * player.ab.stealth * ctx.sight;
-  if (c.mode === 'hunt') return threat && left > 0 && dist < sense * 1.6 ? { mode: 'hunt', modeLeft: left } : { mode: 'rest', modeLeft: REST };
-  if (c.mode === 'rest' && left > 0) return { mode: 'rest', modeLeft: left };
-  if (threat && dist < (c.type.ambush ? c.size * 3 : sense)) return { mode: 'hunt', modeLeft: rand(...CHASE) };
-  if (!c.type.drift && player.size > c.size * 1.3 && dist < player.size * 4 + c.size * 3) return { mode: 'flee', modeLeft: 1.5 };
+  if (c.full > 0) return { mode: 'full', modeLeft: c.full };
+  if ((c.mode === 'retreat' || c.mode === 'rest') && left > 0) return { mode: c.mode, modeLeft: left };
+  if (c.mode === 'retreat') return { mode: 'rest', modeLeft: REST };
+  if (aim.prey !== null) {
+    if (c.mode !== 'hunt' || c.prey !== aim.prey) return { mode: 'hunt', modeLeft: c.mode === 'hunt' ? left : rand(...CHASE) };
+    return left > 0 ? { mode: 'hunt', modeLeft: left } : { mode: 'rest', modeLeft: REST };
+  }
+  if (aim.chaser) return { mode: 'flee', modeLeft: 0.6, from: { x: aim.chaser.x, y: aim.chaser.y }, fast: true };
+  if (!c.type.drift && player.size > c.size * 1.3 && dist < player.size * 4 + c.size * 3) return { mode: 'flee', modeLeft: 1.5, from: null, fast: false };
   if (player.ab.lure && c.size < player.size * 0.7 && dist < player.size * (2.5 + 2 * player.ab.lure)) return { mode: 'lured', modeLeft: 1 };
   if (c.mode === 'flee' && left > 0) return { mode: 'flee', modeLeft: left };
   return { mode: 'roam', modeLeft: c.mode === 'roam' && left > 0 ? left : rand(3, 6) };
 }
 
-function plan(c, player, dist, ctx) {
-  const pace = player.speed;
-  if (c.mode === 'hunt') {
-    const target = { x: player.x + player.vx * 0.3, y: player.y + player.vy * 0.3 };
-    return { target, speed: Math.min(c.base, pace * HUNT_PACE), eager: clamp(1.5 - dist / (c.size * 1.2), 0, 1) };
-  }
-  if (c.mode === 'flee') {
-    const away = { x: (c.x - player.x) / (dist || 1), y: (c.y - player.y) / (dist || 1) };
-    return { target: { x: c.x + away.x * c.size * 8, y: c.y + away.y * c.size * 8 }, speed: Math.min(c.base * 1.7, pace * FLEE_PACE), eager: 0 };
-  }
-  if (c.mode === 'lured') return { target: ctx.lure, speed: c.base * 0.5, eager: 0 };
-  if (c.type.ambush) return { target: c, speed: c.base, eager: 0 };
-  return { target: c.goal ?? c, speed: c.base * (c.type.drift ? 1 : 0.55), eager: 0 };
+/** 쫓는 것의 자리(조금 앞을 내다본다) */
+function aimAt(prey, player, byId) {
+  const t = prey === ME ? player : byId.get(prey);
+  return t ? { x: t.x + t.vx * 0.3, y: t.y + t.vy * 0.3 } : null;
 }
 
-/** 생물 하나를 한 걸음. ctx = { dt, time, hidden(먹물 속), sight(어둠에 따른 눈), lure(빛 미끼 자리) } */
-function stepCreature(c, player, ctx) {
+function plan(c, player, dist, ctx, target) {
+  const pace = player.speed;
+  if (c.mode === 'hunt' && target) {
+    const gap = Math.hypot(target.x - c.x, target.y - c.y);
+    const speed = c.prey === ME ? Math.min(c.base, pace * HUNT_PACE) : c.base;
+    return { target, speed, eager: clamp(1.5 - gap / (c.size * 1.2), 0, 1) };
+  }
+  if (c.mode === 'flee' || c.mode === 'retreat') {
+    const from = c.mode === 'flee' && c.from ? c.from : player;
+    const gap = Math.hypot(c.x - from.x, c.y - from.y) || 1;
+    const away = { x: (c.x - from.x) / gap, y: (c.y - from.y) / gap };
+    const speed = c.mode === 'retreat' ? c.base * 0.8 : c.fast ? c.base * PREY_FLEE : Math.min(c.base * 1.7, pace * FLEE_PACE);
+    return { target: { x: c.x + away.x * c.size * 8, y: c.y + away.y * c.size * 8 }, speed, eager: 0 };
+  }
+  if (c.mode === 'lured') return { target: ctx.lure, speed: c.base * 0.5, eager: 0 };
+  if (c.type.ambush && c.mode !== 'full') return { target: c, speed: c.base, eager: 0 };
+  return { target: c.goal ?? c, speed: c.base * (c.mode === 'full' ? FULL_PACE : c.type.drift ? 1 : 0.55), eager: 0 };
+}
+
+/** 생물 하나를 한 걸음. aim = { prey(쫓을 것), target(그 자리), chaser(나를 쫓는 포식자) } */
+function stepCreature(c, player, ctx, aim) {
   if (isPasser(c)) {
     const moved = swimToward(c, c.goal, 1, ctx.time, ctx.dt);
     return { ...moved, ...keepInSea(moved.x, moved.y, c.size), speed: c.base };
   }
   const dist = Math.hypot(player.x - c.x, player.y - c.y);
   const held = c.freeze > 0 || c.stun > 0;
-  const mind = held ? { mode: 'rest', modeLeft: REST } : nextMode(c, player, dist, ctx);
-  const ready = { ...c, ...mind, goal: mind.mode === 'roam' ? roamGoal({ ...c, ...mind }) : c.goal, freeze: Math.max(0, c.freeze - ctx.dt), stun: Math.max(0, c.stun - ctx.dt) };
-  const { target, speed, eager } = held ? { target: c, speed: c.base, eager: 0 } : plan(ready, player, dist, ctx);
-  const facing = (player.x - c.x) * c.side > 0;
-  const lunging = ready.mode === 'hunt' && dist < c.size * 0.9 && facing ? startLunge(ready) : ready;
-  const moved = swimToward({ ...lunging, speed }, target, eager, ctx.time, ctx.dt);
+  const mind = held ? { mode: 'rest', modeLeft: REST } : nextMode(c, player, dist, ctx, aim);
+  const wanders = mind.mode === 'roam' || mind.mode === 'full';
+  const ready = {
+    ...c, ...mind, prey: mind.mode === 'hunt' ? aim.prey : null, goal: wanders ? roamGoal({ ...c, ...mind }) : c.goal,
+    freeze: Math.max(0, c.freeze - ctx.dt), stun: Math.max(0, c.stun - ctx.dt), full: Math.max(0, (c.full ?? 0) - ctx.dt),
+  };
+  const { target, speed, eager } = held ? { target: c, speed: c.base, eager: 0 } : plan(ready, player, dist, ctx, aim.target);
+  const near = ready.mode === 'hunt' && target && Math.hypot(target.x - c.x, target.y - c.y) < c.size * 0.9 && (target.x - c.x) * c.side > 0;
+  const moved = swimToward({ ...(near ? startLunge(ready) : ready), speed }, target, eager, ctx.time, ctx.dt);
   return { ...moved, ...keepInSea(moved.x, moved.y, c.size), speed: c.base };
 }
 
-export const stepCreatures = (creatures, player, ctx) => creatures.map((c) => stepCreature(c, player, ctx));
+/** 입에 닿은 먹이를 삼킨다. 삼킨 포식자는 배부르다. 돌려주는 eaten 은 부스러기를 뿌릴 자리 */
+function swallow(creatures, mouths) {
+  const byId = new Map(creatures.map((c) => [c.id, c]));
+  const gone = new Set();
+  const fed = new Map();
+  for (const c of creatures) {
+    if (c.mode !== 'hunt' || c.prey === ME || c.prey === null || gone.has(c.id)) continue;
+    const o = byId.get(c.prey);
+    if (!o || gone.has(o.id)) continue;
+    const tip = mouths?.get(c.id) ?? { x: c.x + c.side * c.size * SWALLOW.tip, y: c.y };
+    const reach = o.size * SWALLOW.reach + c.size * (isBiting(c) ? SWALLOW.biting : SWALLOW.mouth);
+    if (Math.hypot(tip.x - o.x, tip.y - o.y) > reach) continue;
+    gone.add(o.id);
+    fed.set(c.id, rand(...FULL));
+  }
+  return {
+    creatures: creatures.filter((c) => !gone.has(c.id)).map((c) => (fed.has(c.id) ? { ...c, full: fed.get(c.id), mode: 'full', modeLeft: fed.get(c.id), prey: null, gulp: 0.28 } : c)),
+    eaten: creatures.filter((c) => gone.has(c.id)).map((c) => ({ x: c.x, y: c.y, size: c.size })),
+  };
+}
+
+/** 모든 생물 한 걸음. ctx = { dt, time, hidden(먹물 속), sight(어둠에 따른 눈), lure(빛 미끼 자리), mouths(생물 입 자리) } */
+export function stepCreatures(creatures, player, ctx) {
+  const byId = new Map(creatures.map((c) => [c.id, c]));
+  const preys = new Map(creatures.map((c) => [c.id, preyOf(c, creatures, player, ctx)]));
+  const chasers = new Map();
+  for (const [id, prey] of preys) if (prey !== null && prey !== ME) chasers.set(prey, byId.get(id));
+  const moved = creatures.map((c) => stepCreature(c, player, ctx, {
+    prey: preys.get(c.id) ?? null, target: aimAt(preys.get(c.id), player, byId), chaser: chasers.get(c.id) ?? null,
+  }));
+  return swallow(moved, ctx.mouths);
+}
+
+/** 나를 문 포식자는 물러났다가 쉰다 */
+export const backOff = (c) => ({ ...c, mode: 'retreat', modeLeft: RETREAT, prey: null });
 
 /** 내 입에 닿은 먹을 수 있는 생물 중 가장 가까운 것 */
 export function findMeal(creatures, mouth, player, biting) {
@@ -168,12 +252,12 @@ export function findMeal(creatures, mouth, player, biting) {
   return best;
 }
 
-/** 내 몸에 입이 닿은 포식자 */
+/** 내 몸에 입이 닿은 생물: 지나가는 거인(삼킴) 또는 나를 쫓던 포식자(물기) */
 export function findKiller(creatures, mouths, player) {
   return creatures.find((c) => {
     const tip = mouths.get(c.id);
     if (tip && isPasser(c)) return Math.hypot(tip.x - player.x, tip.y - player.y) < c.size * PASS.gulp + player.size * 0.3;
-    if (!tip || c.stun > 0 || c.freeze > 0 || !isThreat(c, player)) return false;
+    if (!tip || isCalm(c) || c.mode !== 'hunt' || c.prey !== ME || !isThreat(c, player)) return false;
     const reach = player.size * 0.32 + (isBiting(c) ? c.size * 0.06 : 0);
     return Math.hypot(tip.x - player.x, tip.y - player.y) < reach;
   }) ?? null;

@@ -3,8 +3,8 @@ import { isBiting, startLunge } from '../deep-art/fish.js';
 import { STAGE_COUNT, loadFinal, loadStage } from '../deep-art/stageArt.js';
 import { FINAL_STAGE, STAGES, VIEW_BL } from './data.js';
 import { clamp, darkness, shownDepth, startX } from './world.js';
-import { findKiller, findMeal, freezeNear, isPasser, nextPassAt, sendPasser, stepCreatures, stunHit, tendPopulation } from './creatures.js';
-import { INK, ROAR, becomeStage, canEvolve, createPlayer, fed, hurt, stepPlayer } from './player.js';
+import { backOff, findKiller, findMeal, freezeNear, isPasser, nextPassAt, sendPasser, stepCreatures, stunHit, tendPopulation } from './creatures.js';
+import { INK, ROAR, becomeStage, bitten, canEvolve, createPlayer, fed, hurt, stepPlayer } from './player.js';
 import { biteHumans, createHumans, stepHumans } from './humans.js';
 import { createShip, stepShip } from './ship.js';
 import { VIEW_H, createRenderer } from './render.js';
@@ -137,11 +137,11 @@ function start(arts) {
       scraps(meal.x, meal.y, meal.size);
       s = { ...s, player: fed(s.player, meal.size), creatures: s.creatures.filter((c) => c !== meal) };
     }
-    const bitten = biteHumans(s.humans, s.mouth, s.player, biting);
-    s = { ...s, humans: bitten.humans };
-    if (bitten.eaten) {
-      scraps(s.mouth.x, s.mouth.y, bitten.eaten);
-      s = { ...s, player: fed(s.player, bitten.eaten) };
+    const chomp = biteHumans(s.humans, s.mouth, s.player, biting);
+    s = { ...s, humans: chomp.humans };
+    if (chomp.eaten) {
+      scraps(s.mouth.x, s.mouth.y, chomp.eaten);
+      s = { ...s, player: fed(s.player, chomp.eaten) };
     }
     if (biting && s.player.ab.stun) s = { ...s, creatures: stunHit(s.creatures, s.mouth, s.player, 2) };
     if (canEvolve(s.player)) evolve(s.player.stage + 1);
@@ -195,7 +195,9 @@ function start(arts) {
     const sight = clamp(1 - 0.45 * dark + 0.06 * player.ab.glow, 0.5, 1.2);
     const lure = { x: s.mouth.x + player.side * player.size * 0.25, y: s.mouth.y - player.size * 0.15 };
     s = { ...s, player: stepPlayer(player, aim(), eagerness(), s.time, dt) };
-    s = { ...s, creatures: tendPopulation(stepCreatures(s.creatures, s.player, { dt, time: s.time, hidden, sight, lure }), s.player, s.cam) };
+    const sea = stepCreatures(s.creatures, s.player, { dt, time: s.time, hidden, sight, lure, mouths: s.mouths });
+    for (const meal of sea.eaten) scraps(meal.x, meal.y, meal.size, 8);
+    s = { ...s, creatures: tendPopulation(sea.creatures, s.player, s.cam) };
     sendGiant();
     eat();
     const people = stepHumans(s.humans, s.player, s.cam, s.time, dt);
@@ -207,7 +209,12 @@ function start(arts) {
     if (wreck.hit) takeHits(1, '침몰선의 주인에게 쓰러졌습니다');
     if (wreck.devoured && !s.over) { scraps(s.mouth.x, s.mouth.y, s.player.size, 30); evolve(FINAL_STAGE); }
     const killer = !s.over && findKiller(s.creatures, s.mouths, s.player);
-    if (killer) { gameOver(`${killer.type.name}에게 먹혔습니다`); return; }
+    if (killer && isPasser(killer)) { gameOver(`${killer.type.name}에게 먹혔습니다`); return; }
+    if (killer) {
+      const result = bitten(s.player, s.time, killer);
+      s = { ...s, player: result.player, hurtFlash: result.player === s.player ? s.hurtFlash : 1, creatures: s.creatures.map((c) => (c === killer ? backOff(c) : c)) };
+      if (result.dead) { gameOver(`${killer.type.name}에게 먹혔습니다`); return; }
+    }
     decay(dt);
     moveCamera(dt);
     if (s.time - s.savedAt > SAVE_EVERY) { save(); s = { ...s, savedAt: s.time }; }

@@ -7,6 +7,8 @@ const SAFE_AFTER_HIT = 0.7;    // 맞은 뒤 이만큼(초)은 또 맞지 않는
 const WOUND_KINDS = 3;         // 긁힘, 금, 깨진 판
 export const INK = { cool: 9, life: 4.5, radius: 2.6, hide: 3, darkHide: 5 };
 export const ROAR = { cool: 11, reach: 10, freeze: 3 };
+// 포식자에게 물림: 바로 먹히지 않고 칸이 깎이며 튕겨 나간다. 나보다 harder 배 이상 크면 한 칸씩 더 깎인다
+export const BITE = { safe: 1.5, knock: 2.5, harder: [4, 10] };
 
 export const maxHits = (ab) => BASE_HITS + ab.armor;
 
@@ -47,10 +49,28 @@ export function stepPlayer(player, target, eager, time, dt) {
   };
 }
 
+const newWound = () => ({ u: Math.random(), kind: Math.floor(Math.random() * WOUND_KINDS), turn: Math.random() * Math.PI });
+
+/** 포식자에게 물림: 크기에 따라 1~3칸 깎이고, 문 쪽에서 멀어지게 튕겨 나가며 잠깐 다시 물리지 않는다. dead 면 먹힘 */
+export function bitten(player, time, from) {
+  if (player.safe > 0) return { player, dead: false };
+  const damage = 1 + BITE.harder.filter((r) => from.size / player.size >= r).length;
+  const gap = Math.hypot(player.x - from.x, player.y - from.y) || 1;
+  const push = player.speed * BITE.knock;
+  const hits = player.hits - damage;
+  return {
+    player: {
+      ...player, hits, lastHit: time, safe: BITE.safe, wounds: [...player.wounds, ...Array.from({ length: damage }, newWound)],
+      vx: ((player.x - from.x) / gap) * push, vy: ((player.y - from.y) / gap) * push,
+    },
+    dead: hits <= 0,
+  };
+}
+
 /** 인간 무기나 침몰선의 주인에게 맞음. dead 면 게임 오버 */
 export function hurt(player, time) {
   if (player.safe > 0) return { player, dead: false };
-  const wound = { u: Math.random(), kind: Math.floor(Math.random() * WOUND_KINDS), turn: Math.random() * Math.PI };
+  const wound = newWound();
   const hits = player.hits - 1;
   return { player: { ...player, hits, lastHit: time, safe: SAFE_AFTER_HIT, wounds: [...player.wounds, wound] }, dead: hits <= 0 };
 }
