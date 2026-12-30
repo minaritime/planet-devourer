@@ -126,7 +126,7 @@ return { TICK, EQUAL_GAP, DEADLY_RATIO, NPC_GROWTH, NPC_GROWTH_MAX, LAST_STAGE, 
 })();
 const { MAP, SOLIDS, HABITATS, NORMAL, CHAOS, nameOf } = (() => {
 // 서식지 여섯. hazards 는 구역(1~6)마다 놓을 위험 지형의 수, dark 는 구역마다 보이는 반지름(0이면 다 보임)
-const MAP = { cols: 56, rows: 42, tile: 32, clusters: 48 };
+const MAP = { cols: 56, rows: 42, tile: 32, clusters: 48, tufts: 46 };
 const SOLIDS = { rock: 24, coral: 27, tube: 19 };
 const counts = (o) => [0, 1, 2, 3, 4, 5].map((i) => Object.fromEntries(Object.entries(o).map(([k, list]) => [k, list[i]])));
 
@@ -297,13 +297,14 @@ const TABLE = {
 /** 구역마다 다섯 자리의 기본 크기와 경험치 */
 const SIZES = [[4, 8, 13, 20, 28], [11, 15, 24, 34, 42], [20, 27, 43, 58, 72], [35, 47, 72, 95, 115], [60, 78, 115, 150, 185], [95, 125, 185, 240, 290]];
 const XPS = [[2, 4, 7, 10, 14], [4, 8, 14, 20, 28], [7, 14, 25, 35, 49], [11, 22, 39, 55, 77], [17, 34, 60, 85, 119], [24, 48, 84, 120, 168]];
+/** count 는 기획서(25, 15, 10, 5, 3)보다 많다. 황량하다는 의견으로 작은 것 위주로 늘렸다(12/30) */
 /** detect 는 화면 위아래로 보이는 거리(135)보다 짧게 둔다. 화면 밖에서 들키지 않게 하려는 것이다 */
 const SLOTS = [
-  { slot: 'A', count: 25, min: 12, respawn: 2, heal: 0.02, radius: 1, diet: [], speed: 20, turn: 3.6, detect: 70 },
-  { slot: 'B', count: 15, min: 6, respawn: 4, heal: 0.03, radius: 0.8, diet: ['A'], speed: 25, turn: 4.4, detect: 85 },
-  { slot: 'C', count: 10, min: 3, respawn: 6, heal: 0.05, radius: 0.8, diet: ['A', 'B'], speed: 33, turn: 4.6, detect: 95 },
-  { slot: 'D', count: 5, min: 1, respawn: 10, heal: 0.07, radius: 0.8, diet: ['B', 'C'], speed: 23, turn: 3.6, detect: 112 },
-  { slot: 'E', count: 3, min: 1, respawn: 15, heal: 0.09, radius: 0.85, diet: ['B', 'C', 'D'], speed: 21, turn: 3.4, detect: 120 },
+  { slot: 'A', count: 42, min: 20, respawn: 2, heal: 0.02, radius: 1, diet: [], speed: 20, turn: 3.6, detect: 70 },
+  { slot: 'B', count: 26, min: 10, respawn: 4, heal: 0.03, radius: 0.8, diet: ['A'], speed: 25, turn: 4.4, detect: 85 },
+  { slot: 'C', count: 16, min: 5, respawn: 6, heal: 0.05, radius: 0.8, diet: ['A', 'B'], speed: 33, turn: 4.6, detect: 108 },
+  { slot: 'D', count: 7, min: 2, respawn: 10, heal: 0.07, radius: 0.8, diet: ['B', 'C'], speed: 23, turn: 3.6, detect: 114 },
+  { slot: 'E', count: 4, min: 1, respawn: 15, heal: 0.09, radius: 0.85, diet: ['B', 'C', 'D'], speed: 21, turn: 3.4, detect: 120 },
 ];
 /**
  * 성향마다 달아나는 속도(flee)와 덤비는 속도(attack). 그 구역 플레이어 속도를 1로 본 비율이다.
@@ -396,6 +397,10 @@ function build(seed, habitat, level) {
   const edge = (x, y) => addSolid(['rock', 'coral', 'tube', 'coral'][r() * 4 | 0], x, y);   // 가장자리는 둘러 막는다
   for (let x = 0; x <= w; x += 40) { edge(x, r() * 14 - 2); edge(x, h - r() * 14 + 2); }
   for (let y = 40; y < h; y += 40) { edge(r() * 14 - 2, y); edge(w - r() * 14 + 2, y); }
+  for (let i = 0; i < MAP.tufts; i++) {                       // 막지 않는 작은 장식을 두세 개씩 모아 빈 바닥을 채운다
+    const p = pick(50), a = r() * 6.28, n = 2 + (r() * 2 | 0);
+    for (let k = 0; k < n; k++) decor.push({ kind: r() < 0.75 ? 'weed' : 'star', x: Math.round(p.x + Math.cos(a + k * 2.1) * 20), y: Math.round(p.y + Math.sin(a + k * 2.1) * 18) });
+  }
   return { w, h, entry, exit, phase, solids, hazards, decor: decor.filter((d) => dist(d, exit) > 60 && !hazards.some((z) => dist(z, d) < z.r + 8)) };
 }
 const isGrass = (map, x, y) => Math.sin(x * 0.55 + map.phase[0]) + Math.sin(y * 0.65 + map.phase[1]) + Math.sin((x + y) * 0.4 + map.phase[2]) > 0.8;
@@ -1045,13 +1050,18 @@ function packWorld(w) {
   const { run, zone, t, playT, mode, modeT, player, queue, shots, clouds, nextId, exitOpen } = w;
   return { schema: SCHEMA, savedAt: Date.now(), run, zone, t, playT, mode, modeT, player, npcs, queue, shots, clouds, nextId, exitOpen, rng: w.random.state() };
 }
+/** 개체 수를 늘리기 전에 저장한 판이면 모자란 만큼 곧 태어나게 한다 */
+function fillQueue(d, habitat, level) {
+  const have = (kind) => d.npcs.filter((n) => n.kind === kind && n.alive).length + d.queue.filter((q) => q.kind === kind).length;
+  return [...d.queue, ...speciesIn(habitat, level).flatMap((s) => Array.from({ length: Math.max(0, s.count - have(s.id)) }, () => ({ kind: s.id, at: d.t })))];
+}
 /** 저장을 되살린다. 모양이 이상하면 null */
 function unpackWorld(d) {
   const ok = d?.schema === SCHEMA && Array.isArray(d.run?.route) && d.run.route.length === 6 && d.run.route.every((h) => h in HABITATS) && d.zone >= 0 && d.zone < 6
-    && Number.isFinite(d.player?.hp) && Number.isFinite(d.player?.x) && Array.isArray(d.npcs) && d.npcs.every((n) => n.kind in SPECIES) && (d.mode === 'play' || d.mode === 'evolving');
+    && Number.isFinite(d.player?.hp) && Number.isFinite(d.player?.x) && Array.isArray(d.npcs) && Array.isArray(d.queue) && d.npcs.every((n) => n.kind in SPECIES) && (d.mode === 'play' || d.mode === 'evolving');
   if (!ok) return null;
   const { run, zone, rng, schema, savedAt, ...rest } = d, habitat = run.route[zone], level = zone + 1;
-  return { ...rest, run, zone, habitat, level, scale: zoneScale(level), debuff: debuffOf(run, zone), sense: 1, map: makeMap(mixSeed(run.seed, zone + 1), habitat, level), random: makeRandom(rng), events: [] };
+  return { ...rest, queue: fillQueue(d, habitat, level), run, zone, habitat, level, scale: zoneScale(level), debuff: debuffOf(run, zone), sense: 1, map: makeMap(mixSeed(run.seed, zone + 1), habitat, level), random: makeRandom(rng), events: [] };
 }
 const emptyProfile = () => ({ schema: SCHEMA, cleared: [], codex: Object.fromEntries(NORMAL.map((h) => [h, []])), records: {}, chaosRuns: [], settings: { volume: 0.6, palette: 'basic' } });
 const isUnlocked = (profile, mode) => mode === 'sea' || (mode === CHAOS.id ? NORMAL.every((h) => profile.cleared.includes(h)) : profile.cleared.includes('sea'));
