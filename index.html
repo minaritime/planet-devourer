@@ -127,7 +127,7 @@ return { TICK, EQUAL_GAP, DEADLY_RATIO, NPC_GROWTH, NPC_GROWTH_MAX, LAST_STAGE, 
 const { MAP, SOLIDS, HABITATS, NORMAL, CHAOS, nameOf } = (() => {
 // 서식지 여섯. hazards 는 구역(1~6)마다 놓을 위험 지형의 수, dark 는 구역마다 보이는 반지름(0이면 다 보임)
 const MAP = { tile: 32 };              // 땅의 크기와 생김새는 구역마다 game/layouts.js 에서 정한다
-const SOLIDS = { rock: 24, coral: 27, tube: 19, crate: 13, pillar: 14, altar: 46, column: 25, cinder: 23, stump: 11, cone: 46, bone: 7, core: 62 };
+const SOLIDS = { rock: 24, coral: 27, tube: 19, crate: 13, pillar: 14, altar: 46, column: 25, cinder: 23, stump: 11, cone: 46, bone: 7, core: 62, pine: 21, crystal: 20, serac: 22, frozen: 38 };
 const counts = (o) => [0, 1, 2, 3, 4, 5].map((i) => Object.fromEntries(Object.entries(o).map(([k, list]) => [k, list[i]])));
 
 const HABITATS = {
@@ -141,7 +141,7 @@ const HABITATS = {
     debuff: { name: '열 과부하', text: '받는 피해 +20%', damage: 1.2 } },
   ice: { name: '빙하', color: '#8fd0ee', ground: '#a9cfe6', dark: null, weather: 'blizzard',
     zones: ['설원 가장자리', '얼어붙은 호수', '얼음 동굴', '눈보라 협곡', '영구동토층', '태고의 빙하'],
-    hazards: counts({ ice: [6, 12, 8, 7, 8, 9], chill: [2, 2, 3, 4, 5, 5], frost: [3, 4, 5, 5, 6, 7] }),
+    hazards: counts({ ice: [3, 0, 2, 4, 0, 2], chill: [2, 2, 3, 4, 5, 5], frost: [3, 4, 5, 5, 6, 7] }),
     debuff: { name: '냉기 경직', text: '이동 속도 -15%', speed: 0.85 } },
   swamp: { name: '독성 늪지', color: '#7fb83a', ground: '#5d7038', dark: null, weather: null,
     zones: ['습지', '독버섯 숲', '오염 연못', '썩은 숲', '맹독 수렁', '부패의 심장'],
@@ -405,7 +405,7 @@ const VIEW = { open: 300, least: 105 };
 
 return { HAZARDS, POISON, WEATHER, VIEW };
 })();
-const { TILE, lerp, toSegment, toPath, blotches, ripple, toEdge, wander, lights } = (() => {
+const { TILE, lerp, toSegment, toPath, blotches, ripple, toEdge, wander, lights, linkGrid, onLinks, bonesOf } = (() => {
 // 땅 모양을 짜는 데 함께 쓰는 도구
 const TILE = 32;
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -426,8 +426,38 @@ const toEdge = (x, y, w, h) => Math.min(x, y, w - x, h - y);
 const wander = (r, a, b, n, spread, h) => [a, ...Array.from({ length: n }, (_, i) => ({ x: lerp(a.x, b.x, (i + 1) / (n + 1)), y: Math.max(130, Math.min(h - 130, lerp(a.y, b.y, (i + 1) / (n + 1)) + (r() - 0.5) * spread)) })), b];
 /** 어둠 속 길을 밝히는 발광 생물 */
 const lights = (r, n, w, h) => Array.from({ length: n }, () => ({ x: 60 + r() * (w - 120), y: 60 + r() * (h - 120), r: 40 + r() * 26, color: r() < 0.6 ? '#59f0e0' : r() < 0.5 ? '#8f9bff' : '#e07bff' }));
+/** X×Y 로 늘어선 자리를 모두 이어지게 잇고, 몇 군데는 더 잇는다. route 는 왼쪽 끝에서 오른쪽 끝까지 가는 차례 */
+function linkGrid(r, X, Y) {
+  const links = [], start = (r() * Y | 0) * X, from = new Map([[start, null]]), queue = [start], has = (a, b) => links.some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+  while (queue.length) {
+    const c = queue.splice(r() * queue.length | 0, 1)[0];
+    for (const n of [c % X > 0 && c - 1, c % X < X - 1 && c + 1, c >= X && c - X, c < X * (Y - 1) && c + X]) if (n !== false && !has(c, n) && (!from.has(n) || r() < 0.35)) { links.push([c, n]); if (!from.has(n)) { from.set(n, c); queue.push(n); } }
+  }
+  const route = [];
+  for (let c = (r() * Y | 0) * X + X - 1; c !== null; c = from.get(c)) route.unshift(c);
+  return { links, route };
+}
+/** 이은 길까지의 거리 */
+const onLinks = (spots, links, x, y) => { let d = Infinity; for (const [a, b] of links) d = Math.min(d, toSegment(x, y, spots[a], spots[b])); return d; };
+/** 머리뼈, 등뼈, 갈비뼈를 이루는 뼛조각(원). 반쯤 묻힌 옛 괴수. tusk 면 꼬리가 짧고 휜 엄니가 난 짐승 */
+function bonesOf({ x, y, a, side, tusk = false }) {
+  const c = Math.cos(a), s = Math.sin(a), at = (u, v, r) => ({ x: x + u * c - v * side * s, y: y + u * s + v * side * c, r }), out = [];
+  for (let u = tusk ? -165 : -190, i = 0; u <= 152; u += 5, i++) out.push(at(u, 14 * Math.sin(u / 95), (i % 3 ? 3.6 : 6.4) * Math.min(1, (u + 230) / 90)));
+  for (let i = 0; i < 6; i++) for (const q of [-1, 1]) {
+    const u0 = 105 - i * 46, long = 96 - Math.abs(i - 2) * 13;
+    for (let k = 0; k <= long; k += 4) { const m = k / long; out.push(at(u0 - 26 * m * m, 14 * Math.sin(u0 / 95) + q * (6 + 74 * Math.sin(m * 1.9) * long / 96), 6.5 - 3 * m)); }
+  }
+  if (tusk) {
+    for (const q of [-1, 1]) for (let k = 0; k <= 30; k++) { const m = k / 30; out.push(at(212 + 88 * Math.sin(m * 1.75), q * (15 + 40 * Math.sin(m * 2.7)), 7 - 4.6 * m)); }   // 엄니
+    for (let i = 0; i <= 8; i++) out.push(at(165 + i * 8, 0, 32 * Math.sin(0.85 + i * 0.16) * (1 - i * 0.05)));
+    return { bones: out, eyes: [at(200, 17, 5), at(200, -17, 5)], nose: [at(222, 0, 3)] };
+  }
+  for (let i = 0; i <= 10; i++) out.push(at(172 + i * 9, 0, 25 * Math.sin(0.75 + i * 0.13) * (1 - i * 0.055)));   // 머리뼈
+  for (const q of [-1, 1]) out.push(at(166, q * 24, 8), at(158, q * 30, 5));                                     // 뒤로 뻗은 뿔
+  return { bones: out, eyes: [at(196, 11, 5), at(196, -11, 5)], nose: [at(252, 4, 2), at(252, -4, 2)] };
+}
 
-return { TILE, lerp, toSegment, toPath, blotches, ripple, toEdge, wander, lights };
+return { TILE, lerp, toSegment, toPath, blotches, ripple, toEdge, wander, lights, linkGrid, onLinks, bonesOf };
 })();
 const { VOLCANO_LAYOUTS } = (() => {
 
@@ -452,18 +482,6 @@ function foothills(r) {
     lava: (x, y) => streams.some((s) => y > s.top.y + 30 && toPath(x + bendAt(s, y), y, s.bed) < 17 + 15 * y / h + 11 * wob(x * 1.7, y * 1.7) && s.fords.every((f) => Math.hypot(y - f, (x + bendAt(s, y) - bedX(s, y)) * 0.8) > 50)) };
 }
 
-/** 머리뼈, 등뼈, 갈비뼈를 이루는 뼛조각(원). 재에 반쯤 묻힌 옛 괴수 */
-function bonesOf({ x, y, a, side }) {
-  const c = Math.cos(a), s = Math.sin(a), at = (u, v, r) => ({ x: x + u * c - v * side * s, y: y + u * s + v * side * c, r }), out = [];
-  for (let u = -190, i = 0; u <= 152; u += 5, i++) out.push(at(u, 14 * Math.sin(u / 95), (i % 3 ? 3.6 : 6.4) * Math.min(1, (u + 230) / 90)));
-  for (let i = 0; i < 6; i++) for (const q of [-1, 1]) {
-    const u0 = 105 - i * 46, long = 96 - Math.abs(i - 2) * 13;
-    for (let k = 0; k <= long; k += 4) { const m = k / long; out.push(at(u0 - 26 * m * m, 14 * Math.sin(u0 / 95) + q * (6 + 74 * Math.sin(m * 1.9) * long / 96), 6.5 - 3 * m)); }
-  }
-  for (let i = 0; i <= 10; i++) out.push(at(172 + i * 9, 0, 25 * Math.sin(0.75 + i * 0.13) * (1 - i * 0.055)));   // 머리뼈
-  for (const q of [-1, 1]) out.push(at(166, q * 24, 8), at(158, q * 30, 5));                                     // 뒤로 뻗은 뿔
-  return { bones: out, eyes: [at(196, 11, 5), at(196, -11, 5)], nose: [at(252, 4, 2), at(252, -4, 2)] };
-}
 /** 화산재 평원: 바람에 쌓인 초승달 잿더미와 거대한 뼈 */
 function ashPlain(r) {
   const cols = 62, rows = 44, w = cols * TILE, h = rows * TILE, spot = blotches(r), wind = r() * TAU, entry = { x: w * 0.07, y: h * (0.2 + r() * 0.6) }, exit = { x: w * 0.93, y: h * (0.2 + r() * 0.6) };
@@ -501,15 +519,8 @@ function crater(r) {
 function magmaLake(r) {
   const cols = 64, rows = 46, w = cols * TILE, h = rows * TILE, X = 5, Y = 3, spot = blotches(r), wob = ripple(r);
   const isle = Array.from({ length: X * Y }, (_, i) => ({ x: w * (i % X + 0.5) / X + (r() - 0.5) * 170, y: h * (Math.floor(i / X) + 0.5) / Y + (r() - 0.5) * 190, r: 98 + r() * 78 }));
-  const links = [], from = new Map([[0, null]]), queue = [(r() * Y | 0) * X], start = queue[0], key = (a, b) => links.some(([p, q]) => (p === a && q === b) || (p === b && q === a));
-  from.clear(); from.set(start, null);
-  while (queue.length) {                                               // 모든 섬이 이어지게 하고, 몇 군데는 더 잇는다
-    const c = queue.splice(r() * queue.length | 0, 1)[0];
-    for (const n of [c % X > 0 && c - 1, c % X < X - 1 && c + 1, c >= X && c - X, c < X * (Y - 1) && c + X]) if (n !== false && !key(c, n) && (!from.has(n) || r() < 0.35)) { links.push([c, n]); if (!from.has(n)) { from.set(n, c); queue.push(n); } }
-  }
-  const goal = (r() * Y | 0) * X + X - 1, path = [];
-  for (let c = goal; c !== null; c = from.get(c)) path.unshift({ x: isle[c].x, y: isle[c].y });
-  const land = (x, y) => isle.some((o) => Math.hypot(x - o.x, (y - o.y) * 1.12) < o.r + 46 * (spot(x / 55, y / 55) - 0.5)) || links.some(([a, b]) => toSegment(x + 16 * wob(y, x), y + 16 * wob(x, y), isle[a], isle[b]) < 40);
+  const { links, route } = linkGrid(r, X, Y), path = route.map((c) => ({ x: isle[c].x, y: isle[c].y }));
+  const land = (x, y) => isle.some((o) => Math.hypot(x - o.x, (y - o.y) * 1.12) < o.r + 46 * (spot(x / 55, y / 55) - 0.5)) || onLinks(isle, links, x + 16 * wob(y, x), y + 16 * wob(x, y)) < 40;
   return { ...LOOK, cols, rows, entry: path[0], exit: path[path.length - 1], path, style: 'basalt', prop: 0.6, clusters: 20, tufts: 70, kinds: ['column', 'cinder', 'column'], grass: 0.9,
     wall: (x, y) => toEdge(x, y, w, h) < 24 + 22 * spot(x / 70, y / 70), lava: (x, y) => !land(x, y) };
 }
@@ -530,6 +541,105 @@ function core(r) {
 const VOLCANO_LAYOUTS = [foothills, ashPlain, lavaTubes, crater, magmaLake, core];
 
 return { VOLCANO_LAYOUTS };
+})();
+const { ICE_LAYOUTS } = (() => {
+
+// 빙하 여섯 구역의 땅. wall 은 막힌 곳, pit 은 내려다보이는 물구멍이나 깊은 틈(역시 막힘), ice 는 미끄러운 빙판이다.
+const COLD = { bush: 'frostbush', bit: 'shard' };
+
+/** 설원 가장자리: 눈밭에 전나무 숲이 무리 지어 있고, 언 시내가 가로지른다 */
+function snowfield(r) {
+  const cols = 58, rows = 42, w = cols * TILE, h = rows * TILE, spot = blotches(r), wob = ripple(r), entry = { x: w * 0.08, y: h * (0.25 + r() * 0.5) }, exit = { x: w * 0.92, y: h * (0.2 + r() * 0.6) };
+  const path = wander(r, entry, exit, 3, 520, h), brook = [{ x: w * (0.3 + r() * 0.15), y: -20 }, ...[0.25, 0.5, 0.75].map((k) => ({ x: w * (0.32 + r() * 0.36), y: h * k })), { x: w * (0.55 + r() * 0.15), y: h + 20 }];
+  const groves = [], pieces = [];
+  for (let i = 0; i < 500 && groves.length < 8; i++) {
+    const o = { x: 130 + r() * (w - 260), y: 120 + r() * (h - 240), r: 70 + r() * 62 }, far = (p, d) => Math.hypot(p.x - o.x, p.y - o.y) > d;
+    if (far(entry, o.r + 150) && far(exit, o.r + 140) && toPath(o.x, o.y, path) > o.r + 40 && toPath(o.x, o.y, brook) > o.r + 50 && groves.every((g) => far(g, g.r + o.r + 90))) groves.push(o);
+  }
+  for (const o of groves) for (let i = 0, made = 0; i < 160 && made < 20; i++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * o.r, p = { kind: 'pine', x: o.x + Math.cos(a) * d, y: o.y + Math.sin(a) * d * 0.85 };
+    if (pieces.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 37)) { pieces.push(p); made++; }
+  }
+  return { ...COLD, cols, rows, entry, exit, path, style: 'snowbank', clusters: 22, tufts: 56, kinds: ['pine', 'rock', 'pine', 'stump'], grass: 1.35, pieces,
+    wall: (x, y) => toEdge(x, y, w, h) < 28 + 40 * spot(x / 100, y / 100), ice: (x, y) => toPath(x + 22 * wob(y, x), y, brook) < 32 + 12 * wob(x, y) };
+}
+
+/** 얼어붙은 호수: 넓은 빙판에 물구멍이 뚫려 있고, 밀려 솟은 얼음 등성이가 앞을 막는다 */
+function frozenLake(r) {
+  const cols = 64, rows = 46, w = cols * TILE, h = rows * TILE, spot = blotches(r), entry = { x: w * 0.07, y: h * (0.3 + r() * 0.4) }, exit = { x: w * 0.93, y: h * (0.3 + r() * 0.4) }, path = wander(r, entry, exit, 3, 560, h);
+  const inLake = (x, y) => Math.hypot((x / w - 0.5) / 0.44, (y / h - 0.5) / 0.41) + 0.16 * (spot(x / 130, y / 130) - 0.5) < 1, scatterIn = (n, size, gap, own) => {
+    const out = [];
+    for (let i = 0; i < 500 && out.length < n; i++) { const o = { x: w * (0.14 + r() * 0.72), y: h * (0.15 + r() * 0.7), r: size + r() * size * 0.8, a: r() * TAU }; if (toPath(o.x, o.y, path) > o.r + own && [...out, ...rest].every((q) => Math.hypot(q.x - o.x, q.y - o.y) > q.r + o.r + gap)) out.push(o); }
+    rest.push(...out);
+    return out;
+  }, rest = [], holes = scatterIn(7, 62, 60, 40), isles = scatterIn(5, 60, 60, 20);
+  const ridges = Array.from({ length: 7 }, (_, i) => { const a = r() * Math.PI, x = w * (0.16 + (i + r()) / 7 * 0.68), y = h * (0.2 + r() * 0.6), long = 130 + r() * 130, bow = (r() - 0.5) * 120; return [-1, -0.33, 0.33, 1].map((k) => ({ x: x + Math.cos(a) * long * k - Math.sin(a) * bow * (1 - k * k), y: y + Math.sin(a) * long * k + Math.cos(a) * bow * (1 - k * k) })); });
+  const inHole = (x, y) => holes.some((o) => { const c = Math.cos(o.a), s = Math.sin(o.a), u = (x - o.x) * c + (y - o.y) * s, v = (y - o.y) * c - (x - o.x) * s; return Math.hypot(u, v * 1.45) < o.r + 60 * (spot(x / 34, y / 34) - 0.5); });
+  const pieces = isles.flatMap((o) => Array.from({ length: 3 }, (_, i) => ({ kind: i ? 'pine' : 'rock', x: o.x + Math.cos(o.a + i * 2.1) * 26, y: o.y + Math.sin(o.a + i * 2.1) * 24 })));
+  return { ...COLD, cols, rows, entry, exit, path, style: 'floe', prop: 0.9, clusters: 18, tufts: 34, kinds: ['serac', 'rock', 'serac'], grass: 1.7, pieces, water: true,
+    wall: (x, y) => toEdge(x, y, w, h) < 26 + 34 * spot(x / 80, y / 80) || (!inHole(x, y) && toPath(x, y, path) > 62 && ridges.some((o) => toPath(x, y, o) < 11 + 14 * spot(x / 30, y / 30))),
+    pit: inHole, ice: (x, y) => inLake(x, y) && isles.every((o) => Math.hypot(x - o.x, y - o.y) > o.r + 30 * (spot(x / 40, y / 40) - 0.5)) && spot(x / 150 + 9, y / 60) < 0.63 };
+}
+
+/** 얼음 동굴: 수정이 자란 둥근 방들을 좁은 굴이 잇는다 */
+function iceCave(r) {
+  const cols = 62, rows = 46, w = cols * TILE, h = rows * TILE, X = 4, Y = 3, spot = blotches(r), wob = ripple(r), pieces = [];
+  const rooms = Array.from({ length: X * Y }, (_, i) => ({ x: w * (i % X + 0.5) / X + (r() - 0.5) * 120, y: h * (Math.floor(i / X) + 0.5) / Y + (r() - 0.5) * 100, r: 128 + r() * 62, pond: r() < 0.6 }));
+  const { links, route } = linkGrid(r, X, Y), path = route.map((c) => ({ x: rooms[c].x, y: rooms[c].y })), tunnel = (x, y) => onLinks(rooms, links, x + 20 * wob(y, x), y + 20 * wob(x, y));
+  for (const o of rooms) for (let i = 0, n = 5 + (r() * 4 | 0); i < n; i++) {
+    const a = r() * TAU, p = { kind: r() < 0.8 ? 'crystal' : 'serac', x: o.x + Math.cos(a) * (o.r - 16), y: o.y + Math.sin(a) * (o.r - 16) * 0.9 };
+    if (tunnel(p.x, p.y) > 84 && pieces.every((q) => Math.hypot(q.x - p.x, q.y - p.y) > 34)) pieces.push(p);
+  }
+  return { ...COLD, bush: 'shard', cols, rows, entry: path[0], exit: path[path.length - 1], path, style: 'icewall', prop: 0.8, clusters: 12, tufts: 60, kinds: ['crystal', 'serac', 'crystal'], grass: 1, pieces,
+    wall: (x, y) => toEdge(x, y, w, h) < 30 || (tunnel(x, y) > 50 && rooms.every((o) => Math.hypot(x - o.x, (y - o.y) * 1.1) > o.r + 60 * (spot(x / 50, y / 50) - 0.5))),
+    ice: (x, y) => rooms.some((o) => o.pond && Math.hypot(x - o.x, y - o.y) < o.r * 0.62 + 50 * (spot(x / 45, y / 45 + 7) - 0.5)) };
+}
+
+/** 눈보라 협곡: 갈라졌다 다시 만나는 두 갈래 골짜기 */
+function canyon(r) {
+  const cols = 96, rows = 42, w = cols * TILE, h = rows * TILE, spot = blotches(r), p = [r() * 9, r() * 9, r() * 9], FORKS = 4;
+  const mid = (x) => h / 2 + 105 * Math.sin(x * 0.0036 + p[0]) + 45 * Math.sin(x * 0.0091 + p[1]), split = (x) => 250 * Math.abs(Math.sin(x / w * Math.PI * FORKS)) ** 0.7, half = (x) => 122 + 24 * Math.sin(x * 0.011 + p[2]);
+  const sides = Array.from({ length: FORKS }, () => (r() < 0.5 ? 1 : -1)), at = (x) => ({ x, y: mid(x) + sides[Math.min(FORKS - 1, Math.floor(x / w * FORKS))] * split(x) }), path = Array.from({ length: 33 }, (_, i) => at(lerp(125, w - 125, i / 32))), frozen = r() < 0.5 ? 1 : -1;
+  return { ...COLD, cols, rows, entry: path[0], exit: path[32], path, style: 'gorge', prop: 0.7, clusters: 30, tufts: 76, kinds: ['rock', 'serac', 'rock', 'stump'], grass: 0.9,
+    wall: (x, y) => x < 42 || x > w - 42 || toEdge(x, y, w, h) < 26 || Math.min(Math.abs(y - mid(x) - split(x)), Math.abs(y - mid(x) + split(x))) > half(x) + 64 * (spot(x / 55, y / 55) - 0.5),
+    ice: (x, y) => Math.abs(y - mid(x) - frozen * split(x) - 26 * Math.sin(x * 0.02)) < 34 * Math.min(1, 3 * (spot(x / 190, 4) - 0.38)) };
+}
+
+/** 영구동토층: 땅이 다각형으로 갈라져 틈마다 얼음이 찼고, 옛 짐승의 뼈와 얼음에 갇힌 것들이 있다 */
+function permafrost(r) {
+  const cols = 64, rows = 46, w = cols * TILE, h = rows * TILE, G = 196, spot = blotches(r), entry = { x: w * 0.07, y: h * (0.2 + r() * 0.6) }, exit = { x: w * 0.93, y: h * (0.2 + r() * 0.6) }, path = wander(r, entry, exit, 3, 620, h);
+  const X = Math.ceil(w / G) + 2, Y = Math.ceil(h / G) + 2, seeds = Array.from({ length: X * Y }, (_, i) => ({ x: (i % X - 1 + 0.12 + r() * 0.76) * G, y: (Math.floor(i / X) - 1 + 0.12 + r() * 0.76) * G }));
+  const skeletons = [0.3, 0.7].map((k, i) => ({ x: w * k, y: h * (i ? 0.3 : 0.7) + (r() - 0.5) * 80, a: (r() - 0.5) * 0.9 + (r() < 0.5 ? Math.PI : 0), side: r() < 0.5 ? 1 : -1, tusk: true })).map((o) => ({ ...o, ...bonesOf(o) }));
+  const free = seeds.map((_, i) => i).filter((i) => { const o = seeds[i]; return toEdge(o.x, o.y, w, h) > 90 && toPath(o.x, o.y, path) > 120 && [entry, exit].every((p) => Math.hypot(p.x - o.x, p.y - o.y) > 230) && skeletons.every((s) => s.bones.every((b) => Math.hypot(b.x - o.x, b.y - o.y) > 118)); });
+  const raised = new Set(), pieces = skeletons.flatMap((o) => o.bones.filter((_, i) => i % 3 === 0).map((b) => ({ kind: 'bone', x: b.x, y: b.y })));
+  free.forEach((i, k) => { const dice = r(); if (dice < 0.38) raised.add(i); else if (dice < 0.56 || k === 0) pieces.push({ kind: 'frozen', ...seeds[i] }); });
+  const cell = (x, y) => {                                             // 어느 조각인지, 옆 조각과의 틈까지 얼마나 남았는지
+    const X0 = Math.floor(x / G) + 1, Y0 = Math.floor(y / G) + 1; let best = Infinity, second = Infinity, id = 0;
+    for (let j = Math.max(0, Y0 - 2); j <= Math.min(Y - 1, Y0 + 2); j++) for (let i = Math.max(0, X0 - 2); i <= Math.min(X - 1, X0 + 2); i++) { const o = seeds[j * X + i], d = Math.hypot(o.x - x, o.y - y); if (d < best) { second = best; best = d; id = j * X + i; } else if (d < second) second = d; }
+    return [id, second - best];
+  };
+  return { ...COLD, cols, rows, entry, exit, path, style: 'tundra', prop: 0.6, clusters: 26, tufts: 70, kinds: ['rock', 'serac', 'rock'], grass: 0.7, skeletons, pieces,
+    wall: (x, y) => { if (toEdge(x, y, w, h) < 26 + 30 * spot(x / 80, y / 80)) return true; const [id, gap] = cell(x, y); return raised.has(id) && gap > 62; },
+    ice: (x, y) => cell(x, y)[1] < 20 + 16 * spot(x / 60, y / 60) };
+}
+
+/** 태고의 빙하: 나란히 벌어진 깊은 틈을 눈다리로 건넌다. 가운데 맑은 얼음 밑에는 거대한 것이 잠들어 있다 */
+function ancientGlacier(r) {
+  const cols = 58, rows = 58, w = cols * TILE, c = { x: w / 2, y: w / 2 }, spot = blotches(r), tilt = r() * TAU, ca = Math.cos(tilt), sa = Math.sin(tilt), sway = r() * 9, GAP = 205, SPAN = 430;
+  const on = (u, v) => ({ x: c.x + u * ca - v * sa, y: c.y + u * sa + v * ca }), bend = (u) => 46 * Math.sin(u * 0.0062 + sway) + 16 * Math.sin(u * 0.017 + sway * 2), rowsOf = [-3, -2, -1, 0, 1, 2].map((k) => ({ v: (k + 0.5) * GAP, shift: r() * SPAN, wide: 25 + r() * 15 }));
+  const nearest = (o, u) => { const k = Math.round((u - o.shift) / SPAN); return [k, k - 1, k + 1].map((i) => i * SPAN + o.shift).filter((q) => Math.abs(q) < 560).sort((a, b) => Math.abs(a - u) - Math.abs(b - u))[0]; };
+  const crossing = []; let u = (r() - 0.5) * 300; const first = u;
+  for (const o of rowsOf) { u = nearest(o, u); crossing.push(on(u, o.v + bend(u) - 46), on(u, o.v + bend(u) + 46)); }
+  const entry = on(first, -690), exit = on(u, 690), path = [entry, ...crossing, exit];
+  const heart = (x, y) => Math.hypot(x - c.x, y - c.y);
+  return { ...COLD, cols, rows, entry, exit, path, style: 'glacier', prop: 0.5, clusters: 30, tufts: 66, kinds: ['serac', 'crystal', 'serac'], grass: 0.8, relic: { ...c, a: tilt + (r() < 0.5 ? 0 : Math.PI) },
+    wall: (x, y) => heart(x, y) > 815 + 90 * (spot(x / 70, y / 70) - 0.5),
+    pit: (x, y) => { const dx = x - c.x, dy = y - c.y, a = dx * ca + dy * sa, v = dy * ca - dx * sa - bend(a); return heart(x, y) > 330 + 40 * (spot(x / 50, y / 50) - 0.5) && rowsOf.some((o) => { const along = Math.abs(((a - o.shift) % SPAN + SPAN * 1.5) % SPAN - SPAN / 2); return Math.abs(v - o.v) < Math.min(o.wide, (along - 44) * 0.45) + 12 * (spot(x / 28, y / 28) - 0.5); }); },
+    ice: (x, y) => heart(x, y) < 312 + 50 * (spot(x / 50, y / 50) - 0.5) || (heart(x, y) > 380 && spot(x / 120, y / 120 + 3) > 0.7) };
+}
+const ICE_LAYOUTS = [snowfield, frozenLake, iceCave, canyon, permafrost, ancientGlacier];
+
+return { ICE_LAYOUTS };
 })();
 const { scatter, hullAt, LAYOUTS } = (() => {
 
@@ -622,17 +732,17 @@ function ruins(r) {
   return { cols, rows, entry, exit, path: [entry, on(turn, 300), on(turn + 0.6, 290), on(turn + 1.25, 290), on(turn + 1.9, 290), on(turn + TAU * 2 / gaps, 300), exit], style: 'ruin', prop: 0.5, clusters: 14, tufts: 40, pieces, grass: 1.9, paved: { ...c, r: 380 }, lights: lights(r, 40, w, w), tone: ['#6a55b8', 0.75, 0.4],
     wall: (x, y) => { const d = Math.hypot(x - c.x, y - c.y); return d > 715 + 50 * (spot(x / 70, y / 70) - 0.5) || (Math.abs(d - 400) < 19 && !inGap(x, y)); } };
 }
-const LAYOUTS = { sea: [reef, kelp, wreck, abyss, trench, ruins], volcano: VOLCANO_LAYOUTS };
+const LAYOUTS = { sea: [reef, kelp, wreck, abyss, trench, ruins], volcano: VOLCANO_LAYOUTS, ice: ICE_LAYOUTS };
 
 return { scatter, hullAt, LAYOUTS };
 })();
-const { CELL, MAP_VERSION, makeMap, isWall, isLava, nearLava, crossesLava, shoreFrom, isHiddenBy, touchesWall, isGrass, flood, canReach, hasSafePath, pushOut } = (() => {
+const { CELL, MAP_VERSION, makeMap, isWall, isLava, isIce, isPit, nearLava, crossesLava, crossesPit, shoreFrom, isHiddenBy, touchesWall, isGrass, flood, canReach, hasSafePath, pushOut } = (() => {
 
 const ENTRY_CLEAR = 130, EXIT_CLEAR = 110, CLUSTER_GAP = 118, WIDEST = 21, STEP = 16, WALL_R = 10, FULL_ROOM = 1e6, BIG_ROOM = 1.7e6, LAVA_ROOM = 0.35;   // 용암 위에는 그만큼 덜 산다
-const SHRINKS = new Set(['rock', 'coral', 'tube', 'column', 'cinder', 'stump']);
+const SHRINKS = new Set(['rock', 'coral', 'tube', 'column', 'cinder', 'stump', 'pine', 'crystal', 'serac']);
 const CELL = 16;
 /** 땅 만드는 법이 바뀌면 올린다. 옛 저장은 새 땅의 입구에서 이어진다 */
-const MAP_VERSION = 4;
+const MAP_VERSION = 5;
 
 /** 바닥, 막힌 장식, 위험 지형, 입구와 출구. 안전한 길이 나올 때까지 다시 만든다 */
 function makeMap(seed, habitat, level) {
@@ -643,7 +753,8 @@ function makeMap(seed, habitat, level) {
 }
 function build(seed, habitat, level) {
   const r = makeRandom(seed), plan = (LAYOUTS[habitat]?.[level - 1] ?? scatter)(r), w = plan.cols * MAP.tile, h = plan.rows * MAP.tile, { entry, exit, path, prop = 1, bush = 'weed', bit = 'star' } = plan;
-  const phase = [r() * 9, r() * 9, r() * 9], solids = [], decor = [], hazards = [], anchors = [], walls = plan.wall ? makeGrid(plan, w, h, plan.wall) : null, lava = plan.lava ? makeGrid(plan, w, h, (x, y) => !plan.wall?.(x, y) && plan.lava(x, y)) : null, field = { walls, lava };
+  const phase = [r() * 9, r() * 9, r() * 9], solids = [], decor = [], hazards = [], anchors = [], shut = (x, y) => !!(plan.wall?.(x, y) || plan.pit?.(x, y)), open = (has) => (has ? makeGrid(plan, w, h, (x, y) => has(x, y) && !shut(x, y)) : null);
+  const walls = plan.wall ? makeGrid(plan, w, h, shut) : null, pits = plan.pit ? makeGrid(plan, w, h, plan.pit) : null, lava = open(plan.lava), ice = open(plan.ice), field = { walls, lava };
   const addSolid = (kind, x, y) => solids.push({ kind, x: Math.round(x), y: Math.round(y), r: SOLIDS[kind] * (SHRINKS.has(kind) ? prop : 1) });
   const addDecor = (kind, x, y) => { if (!isWall(field, x, y) && !nearLava(field, x, y, 12)) decor.push({ kind, x: Math.round(x), y: Math.round(y) }); };
   const pick = (margin) => ({ x: margin + r() * (w - margin * 2), y: margin + r() * (h - margin * 2) });
@@ -652,6 +763,7 @@ function build(seed, habitat, level) {
     for (let made = 0, tries = 0; made < n && tries < 1500; tries++) {
       const p = pick(95);
       if (dist(p, entry) < ENTRY_CLEAR + own || dist(p, exit) < EXIT_CLEAR + own || !clear(p, own + 8)) continue;
+      if (plan.relic && dist(p, plan.relic) < 300) continue;           // 얼음 밑의 것이 가려지지 않게
       if (path && avoidPath && toPath(p.x, p.y, path) < avoidPath) continue;
       if (anchors.some((a) => dist(a, p) < Math.max(gap, a.own + own + 34)) || (plan.pieces ?? []).some((o) => dist(o, p) < own + SOLIDS[o.kind] + 14)) continue;
       anchors.push({ ...p, own }); make(p); made++;
@@ -681,10 +793,10 @@ function build(seed, habitat, level) {
     for (let k = 0; k < n; k++) addDecor(r() < 0.75 ? bush : bit, p.x + Math.cos(a + k * 2.1) * 20 * prop, p.y + Math.sin(a + k * 2.1) * 18 * prop);
   }
   (plan.decor ?? []).forEach((d) => addDecor(d.kind, d.x, d.y));
-  const map = { w, h, entry, exit, phase, solids, hazards, walls, lava, skeletons: plan.skeletons ?? [], prop, grass: plan.grass ?? 0.8, tone: plan.tone ?? null, ship: plan.ship ?? null, paved: plan.paved ?? null, lights: (plan.lights ?? []).filter((o) => !isWall({ walls }, o.x, o.y)),
+  const map = { w, h, entry, exit, phase, solids, hazards, walls, pits, water: !!plan.water, lava, ice, relic: plan.relic ?? null, tall: solids.filter((s) => s.kind === 'pine'), skeletons: plan.skeletons ?? [], prop, grass: plan.grass ?? 0.8, tone: plan.tone ?? null, ship: plan.ship ?? null, paved: plan.paved ?? null, lights: (plan.lights ?? []).filter((o) => !isWall({ walls }, o.x, o.y)),
     decor: decor.filter((d) => dist(d, exit) > 60 && !hullAt(plan.ship, d.x, d.y) && !hazards.some((z) => dist(z, d) < z.r + 8)) };
-  const reach = flood(map, WIDEST, false), open = reach.on.reduce((a, b, i) => a + (b && isLava(map, i % reach.cols * STEP, Math.floor(i / reach.cols) * STEP) ? LAVA_ROOM : b), 0) * STEP * STEP;
-  return { ...map, reach, room: Math.min(1, open / FULL_ROOM), bigRoom: Math.min(1, open / BIG_ROOM) };
+  const reach = flood(map, WIDEST, false), area = reach.on.reduce((a, b, i) => a + (b && isLava(map, i % reach.cols * STEP, Math.floor(i / reach.cols) * STEP) ? LAVA_ROOM : b), 0) * STEP * STEP;
+  return { ...map, reach, room: Math.min(1, area / FULL_ROOM), bigRoom: Math.min(1, area / BIG_ROOM) };
 }
 /** 벽과 용암은 16픽셀 칸마다 있고 없음으로 기억한다. 입구와 출구 둘레는 비운다 */
 function makeGrid(plan, w, h, has) {
@@ -703,15 +815,22 @@ const cellOn = (grid, x, y) => {
 const isWall = (map, x, y) => cellOn(map.walls, x, y);
 /** 용암 강이나 호수 위인지. 막지는 않지만 내성이 없으면 다친다 */
 const isLava = (map, x, y) => cellOn(map.lava, x, y);
+/** 넓은 빙판 위인지. 막지 않고 미끄럽기만 하다 */
+const isIce = (map, x, y) => cellOn(map.ice, x, y);
+/** 벽 가운데 내려다보이는 물구멍이나 깊은 틈 */
+const isPit = (map, x, y) => cellOn(map.pits, x, y);
 const AROUND = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
 const nearLava = (map, x, y, r) => !!map.lava && (isLava(map, x, y) || AROUND.some(([c, s]) => isLava(map, x + c * r, y + s * r) || isLava(map, x + c * r / 2, y + s * r / 2)));
-/** a 에서 b 로 곧장 가면 용암을 지나는지 */
-function crossesLava(map, a, b) {
-  if (!map.lava) return false;
+const crosses = (grid, a, b) => {
+  if (!grid) return false;
   const n = Math.ceil(dist(a, b) / 12);
-  for (let i = 1; i <= n; i++) if (isLava(map, a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return true;
+  for (let i = 1; i <= n; i++) if (cellOn(grid, a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return true;
   return false;
-}
+};
+/** a 에서 b 로 곧장 가면 용암을 지나는지 */
+const crossesLava = (map, a, b) => crosses(map.lava, a, b);
+/** 둘 사이에 건널 수 없는 물구멍이나 깊은 틈이 있는지 */
+const crossesPit = (map, a, b) => crosses(map.pits, a, b);
 /** p 에서 가장 가까운 마른 땅. 될 수 있으면 물가에서 한 칸 더 들어간 자리 */
 function shoreFrom(map, p) {
   const dry = (x, y) => !isLava(map, x, y) && !isWall(map, x, y) && x > 0 && y > 0 && x < map.w && y < map.h;
@@ -721,11 +840,12 @@ function shoreFrom(map, p) {
   }
   return map.entry;
 }
-/** 둘 사이를 벽이 가리는지 */
+/** 둘 사이를 벽이나 키 큰 나무가 가리는지. 물구멍과 깊은 틈 너머는 보인다 */
 function isHiddenBy(map, a, b) {
+  if (map.tall?.some((s) => toSegment(s.x, s.y, a, b) < s.r * 0.8)) return true;
   if (!map.walls) return false;
   const n = Math.ceil(dist(a, b) / 9);
-  for (let i = 1; i < n; i++) if (isWall(map, a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)) return true;
+  for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n; if (isWall(map, x, y) && !isPit(map, x, y)) return true; }
   return false;
 }
 /** p 에서 reach 안에 닿는 벽 칸(가운데 좌표)마다 부른다 */
@@ -780,7 +900,7 @@ function pushOut(map, p, r) {
   return hit;
 }
 
-return { CELL, MAP_VERSION, makeMap, isWall, isLava, nearLava, crossesLava, shoreFrom, isHiddenBy, touchesWall, isGrass, flood, canReach, hasSafePath, pushOut };
+return { CELL, MAP_VERSION, makeMap, isWall, isLava, isIce, isPit, nearLava, crossesLava, crossesPit, shoreFrom, isHiddenBy, touchesWall, isGrass, flood, canReach, hasSafePath, pushOut };
 })();
 const { WALKERS, isWalker, stepWalk } = (() => {
 
@@ -1095,8 +1215,8 @@ const PROVOKED = {
     return true;
   },
 };
-/** 벽 너머나 배 안에 숨은 플레이어는 보지 못한다. 코앞이면 들킨다 */
-const sees = (n, world, d) => d < 45 || (!isHiddenBy(world.map, n, world.player) && (hullAt(world.map.ship, world.player.x, world.player.y) !== 'in' || hullAt(world.map.ship, n.x, n.y) === 'in'));
+/** 벽 너머나 배 안에 숨은 플레이어는 보지 못한다. 코앞이면 들킨다. 깊은 틈 건너는 쏘는 것만 노린다 */
+const sees = (n, world, d) => (SPECIES[n.kind].ai === 'ranged' || !crossesPit(world.map, n, world.player)) && (d < 45 || (!isHiddenBy(world.map, n, world.player) && (hullAt(world.map.ship, world.player.x, world.player.y) !== 'in' || hullAt(world.map.ship, n.x, n.y) === 'in')));
 /** 0.13초마다 한 번 무엇을 할지 정한다 */
 function think(n, def, world) {
   const p = world.player, mayAttack = p.active && p.size < n.size && relation(p.size, n.size) !== 'equal' && p.invincible <= 0, d = dist(p, n);
@@ -1287,7 +1407,7 @@ function viewRadius(world) {
 }
 /** 발밑 지형이 움직임에 주는 효과 */
 function groundUnder(world) {
-  const p = world.player, out = { slow: 1, slippery: false, flowX: 0, flowY: 0 };
+  const p = world.player, out = { slow: 1, slippery: isIce(world.map, p.x, p.y), flowX: 0, flowY: 0 };
   for (const h of world.map.hazards) {
     const z = HAZARDS[h.kind];
     if (z.type !== 'pool' || dist(hazardAt(h, world.t), p) > h.r) continue;
@@ -1359,8 +1479,8 @@ function stepLava(world, hit, lost) {
 }
 /** 생물마다 지난 틱의 땅 효과를 지우고, 중독과 재생을 처리한다 */
 function tendNpc(world, n, dt, lost) {
-  const { regen } = SPECIES[n.kind];
-  n.ground = 1; n.slip = false; n.wound = Math.max(0, (n.wound ?? 0) - dt);
+  const { regen, flies, resist } = SPECIES[n.kind];
+  n.ground = 1; n.slip = !flies && !resist.includes('ice') && isIce(world.map, n.x, n.y); n.wound = Math.max(0, (n.wound ?? 0) - dt);
   if (n.dodge) { n.dodge.t -= dt; if (n.dodge.t <= 0 || dist(n, n.dodge) < 8) n.dodge = null; }
   if (n.poisonT > 0) { n.poisonT -= dt; n.hp = (n.hp ?? 1) - POISON.damage * dt; if (n.hp <= 0 && consume(world, n)) lost(n); }
   if (regen && (n.hp ?? 1) < 1) n.hp = Math.min(1, n.hp + regen * dt);
@@ -1491,7 +1611,7 @@ function stepShots(world, dt) {
   const p = world.player;
   world.shots = world.shots.filter((s) => {
     s.t -= dt; s.x += Math.cos(s.a) * SHOT.speed * dt; s.y += Math.sin(s.a) * SHOT.speed * dt;
-    if (s.t <= 0 || isWall(world.map, s.x, s.y) || world.map.solids.some((o) => dist(o, s) < o.r)) return false;
+    if (s.t <= 0 || (isWall(world.map, s.x, s.y) && !isPit(world.map, s.x, s.y)) || world.map.solids.some((o) => dist(o, s) < o.r)) return false;
     if (!p.active || dist(p, s) > playerRadius(p, world.scale) + SHOT.radius) return true;
     if (s.size > p.size && hurtPlayer(p, world, s.damage, { x: s.x - Math.cos(s.a) * 20, y: s.y - Math.sin(s.a) * 20 })) emit(world, 'hit', { x: p.x, y: p.y });   // 쏜 것이 나보다 클 때만 다친다
     return false;
@@ -2270,8 +2390,47 @@ function drawParts(S, I) {
 
 return { TURNED, buildSprites };
 })();
-const { rgb, hash, facet, smoothPixels } = (() => {
-// 돌 무늬를 찍는 데 함께 쓰는 도구
+const { recolor, disk, lit, twigs, pebbles } = (() => {
+// 소품을 찍는 데 함께 쓰는 붓
+
+/** 밝기를 다섯 단계 색으로 바꾼다 */
+const recolor = (img, ramp) => repaint(img, (x, y, was) => { if (!was) return null; const [r, g, b] = was.match(/\d+/g).map(Number); return ramp[Math.min(4, Math.floor((r * 0.3 + g * 0.59 + b * 0.11) / 190 * 5))]; });
+/** 둥근 것을 찍는 붓: 가운데서의 거리(0~1), 각도, 픽셀 자리로 색을 정한다 */
+function disk(n, color) {
+  const [c, g] = pen(n + 4, n + 4), m = (n + 3) / 2;
+  for (let y = 0; y < n + 4; y++) for (let x = 0; x < n + 4; x++) { const now = color(Math.hypot(x - m, y - m) / (n / 2), Math.atan2(y - m, x - m), x - m, y - m); if (now) { g.fillStyle = now; g.fillRect(x, y, 1, 1); } }
+  outlined(g, n + 4);
+  return c;
+}
+/** 왼쪽 위에서 오는 빛 */
+const lit = (x, y) => (-x - y) / 40;
+/** 잎이 진 덤불: 가지가 사방으로 뻗는다. wood 는 가지 색 셋, 끝은 tip 이나 spark */
+function twigs(wood, tip, spark) {
+  const n = 44, [c, g] = pen(n, n), r = makeRandom(31);
+  for (let i = 0; i < 11; i++) {
+    let a = i / 11 * Math.PI * 2 + r() * 0.4, x = n / 2, y = n / 2;
+    const long = 11 + r() * 7;
+    for (let k = 0; k < long; k++) {
+      a += (r() - 0.5) * 0.35; x += Math.cos(a); y += Math.sin(a);
+      g.fillStyle = k > long - 2 ? (i % 3 ? tip : spark) : wood[i % 2 ? 0 : 1]; g.fillRect(Math.round(x), Math.round(y), k < long * 0.5 ? 2 : 1, k < long * 0.5 ? 2 : 1);
+      if (k > 4 && k % 4 === 0) { const s = k % 8 ? 1 : -1; for (let m = 1; m < 5; m++) { g.fillStyle = wood[2]; g.fillRect(Math.round(x + Math.cos(a + s * 0.9) * m), Math.round(y + Math.sin(a + s * 0.9) * m), 1, 1); } }
+    }
+  }
+  outlined(g, n);
+  return c;
+}
+/** 자갈 셋. 짝마다 [빛 받는 윗면, 몸] */
+function pebbles(tones) {
+  const [c, g] = pen(18, 18);
+  [[3, 5, 5, 4], [10, 9, 4, 3], [8, 3, 3, 2]].forEach(([x, y, w, h], i) => { g.fillStyle = tones[i][1]; g.fillRect(x, y, w, h); g.fillStyle = tones[i][0]; g.fillRect(x, y, w - 1, 1); });
+  outlined(g, 18);
+  return c;
+}
+
+return { recolor, disk, lit, twigs, pebbles };
+})();
+const { rgb, hash, facet, smoothPixels, TEX, grainOf, poolPixels } = (() => {
+// 땅의 무늬를 찍는 데 함께 쓰는 도구
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hash = (x, y) => { let v = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); v = Math.imul(v ^ (v >>> 13), 1274126177); return ((v ^ (v >>> 16)) >>> 0) / 4294967296; };
@@ -2296,8 +2455,30 @@ function smoothPixels(grid, w, h, outside) {
   }
   return out;
 }
+const TEX = 256;
+/** 이어 붙여도 티 나지 않는 바닥 무늬 한 장의 색 번호와 밝기 */
+function grainOf(kind) {
+  const tone = new Uint8Array(TEX * TEX), dim = new Float32Array(TEX * TEX), wrap = (v) => ((v % TEX) + TEX) % TEX;
+  const plate = (x, y) => { const n = 16, i = Math.floor(x / n), j = Math.floor(y / n), m = TEX / n; let best = Infinity, second = Infinity, pick = 0; for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const p = ((a % m) + m) % m, q = ((b % m) + m) % m, d = Math.hypot((a + 0.15 + 0.7 * hash(p + 7, q)) * n - x, (b + 0.15 + 0.7 * hash(q, p + 40)) * n - y); if (d < best) { second = best; best = d; pick = hash(p * 5, q * 11); } else second = Math.min(second, d); } return [pick, second - best]; };
+  for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
+    const i = y * TEX + x;
+    if (kind === 'slab') { const [pick, gap] = plate(x, y); tone[i] = Math.floor(pick * 3); dim[i] = gap < 1.1 ? 0.74 : hash(x >> 1, y >> 1) > 0.96 ? 1.1 : 1; continue; }
+    const wave = Math.sin((x * 3 + y) / TEX * Math.PI * 2 * 3 + 1.6 * Math.sin(y / TEX * Math.PI * 4)) + 0.7 * Math.sin((y * 4 - x) / TEX * Math.PI * 2);
+    tone[i] = wave > 0.75 ? 2 : wave < -0.75 ? 0 : 1; dim[i] = hash(wrap(x), y) > 0.965 ? 0.86 : hash(x >> 1, (y >> 1) + 300) > 0.982 ? 1.1 : 1;
+  }
+  return { tone, dim };
+}
+/** grid 칸에 같은 종류의 둥근 웅덩이를 더한 픽셀 표(1=있음) */
+function poolPixels(map, grid, kind) {
+  const { w, h } = map, out = grid ? smoothPixels(grid, w, h, 0) : new Uint8Array(w * h);
+  for (const z of map.hazards) if (z.kind === kind) for (let y = -z.r; y <= z.r; y++) for (let x = -z.r; x <= z.r; x++) {
+    const a = Math.atan2(y, x), X = z.x + x, Y = z.y + y;
+    if (Math.hypot(x, y) < z.r * (0.94 + 0.05 * Math.sin(a * 3 + z.offset) + 0.03 * Math.sin(a * 7 + z.offset * 3)) && X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = 1;
+  }
+  return out;
+}
 
-return { rgb, hash, facet, smoothPixels };
+return { rgb, hash, facet, smoothPixels, TEX, grainOf, poolPixels };
 })();
 const { paintVolcano, volcanoProps, paintBones, stirLava, breatheCore, volcanoMini } = (() => {
 // 화산의 바닥, 용암, 소품. 그림 파일 없이 코드로 찍는다(바위와 분출구만 있던 그림의 색을 바꿔 쓴다).
@@ -2314,33 +2495,11 @@ const FLOORS = [
 const LAVA = { rim: '#1e0c10', edge: '#ffc24a', near: '#e8611e', body: ['#8a2a18', '#9c321a', '#ae3c1b'], crust: ['#4d1b1a', '#5e211b'], seam: '#ff8f2c', dull: '#cf5220' };
 const STONE = ['#171018', '#2c2027', '#463438', '#66504e', '#8d7568'];
 const BONE = { line: '#2b2428', dark: '#b9a88c', body: '#dccfb2', light: '#f7efd8' };
-const TEX = 256;
 
-/** 이어 붙여도 티 나지 않는 바닥 무늬 한 장의 색 번호와 밝기 */
-function grainOf(kind) {
-  const tone = new Uint8Array(TEX * TEX), dim = new Float32Array(TEX * TEX), wrap = (v) => ((v % TEX) + TEX) % TEX;
-  const plate = (x, y) => { const n = 16, i = Math.floor(x / n), j = Math.floor(y / n), m = TEX / n; let best = Infinity, second = Infinity, pick = 0; for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) { const p = ((a % m) + m) % m, q = ((b % m) + m) % m, d = Math.hypot((a + 0.15 + 0.7 * hash(p + 7, q)) * n - x, (b + 0.15 + 0.7 * hash(q, p + 40)) * n - y); if (d < best) { second = best; best = d; pick = hash(p * 5, q * 11); } else second = Math.min(second, d); } return [pick, second - best]; };
-  for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) {
-    const i = y * TEX + x;
-    if (kind === 'slab') { const [pick, gap] = plate(x, y); tone[i] = Math.floor(pick * 3); dim[i] = gap < 1.1 ? 0.74 : hash(x >> 1, y >> 1) > 0.96 ? 1.1 : 1; continue; }
-    const wave = Math.sin((x * 3 + y) / TEX * Math.PI * 2 * 3 + 1.6 * Math.sin(y / TEX * Math.PI * 4)) + 0.7 * Math.sin((y * 4 - x) / TEX * Math.PI * 2);
-    tone[i] = wave > 0.75 ? 2 : wave < -0.75 ? 0 : 1; dim[i] = hash(wrap(x), y) > 0.965 ? 0.86 : hash(x >> 1, (y >> 1) + 300) > 0.982 ? 1.1 : 1;
-  }
-  return { tone, dim };
-}
-/** 용암인 픽셀 표. 강과 호수에 둥근 웅덩이를 더한다 */
-function lavaPixels(map) {
-  const { w, h } = map, out = map.lava ? smoothPixels(map.lava, w, h, 0) : new Uint8Array(w * h);
-  for (const z of map.hazards) if (z.kind === 'lava') for (let y = -z.r; y <= z.r; y++) for (let x = -z.r; x <= z.r; x++) {
-    const a = Math.atan2(y, x), X = z.x + x, Y = z.y + y;
-    if (Math.hypot(x, y) < z.r * (0.94 + 0.05 * Math.sin(a * 3 + z.offset) + 0.03 * Math.sin(a * 7 + z.offset * 3)) && X >= 0 && Y >= 0 && X < w && Y < h) out[Y * w + X] = 1;
-  }
-  return out;
-}
 /** 바닥과 용암을 한 번에 찍는다 */
 function paintVolcano(g, map, level) {
   const { w, h, phase, grass } = map, ground = g.createImageData(w, h), melt = g.createImageData(w, h), look = FLOORS[level - 1], ash = look.ash.map(rgb), slab = look.slab.map(rgb), A = grainOf('ash'), B = grainOf('slab');
-  const lava = lavaPixels(map), at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 1 : lava[y * w + x]), L = { rim: rgb(LAVA.rim), edge: rgb(LAVA.edge), near: rgb(LAVA.near), seam: rgb(LAVA.seam), dull: rgb(LAVA.dull), body: LAVA.body.map(rgb), crust: LAVA.crust.map(rgb) };
+  const lava = poolPixels(map, map.lava, 'lava'), at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 1 : lava[y * w + x]), L = { rim: rgb(LAVA.rim), edge: rgb(LAVA.edge), near: rgb(LAVA.near), seam: rgb(LAVA.seam), dull: rgb(LAVA.dull), body: LAVA.body.map(rgb), crust: LAVA.crust.map(rgb) };
   const shell = new Float32Array(w * h), near = (x, y) => shell[Math.min(h - 1, y) * w + Math.min(w - 1, x)];   // 껍질 조각마다 다른 값
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (lava[y * w + x]) shell[y * w + x] = facet(x + 5 * Math.sin(y * 0.09), y + 5 * Math.sin(x * 0.08), 24);
   const deep = (x, y, r) => at(x + r, y) && at(x - r, y) && at(x, y + r) && at(x, y - r);
@@ -2374,8 +2533,6 @@ function glowAround(g, map) {
   g.save(); g.imageSmoothingEnabled = true; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.24; g.drawImage(c, 0, 0, c.width * k, c.height * k); g.restore();
 }
 
-/** 밝기를 다섯 단계 색으로 바꾼다 */
-const recolor = (img, ramp) => repaint(img, (x, y, was) => { if (!was) return null; const [r, g, b] = was.match(/\d+/g).map(Number); return ramp[Math.min(4, Math.floor((r * 0.3 + g * 0.59 + b * 0.11) / 190 * 5))]; });
 /** 붉은 금이 간 바위 */
 const cinder = (rock) => repaint(rock, (x, y, was) => (was && was !== STONE[0] && facet(x, y, 13) !== facet(x + 1, y + 1, 13) ? (hash(x >> 1, y >> 1) > 0.45 ? '#ff8a2a' : '#c23a18') : was));
 /** 육각 기둥이 모인 주상절리. 높은 기둥일수록 밝고 앞면이 길다 */
@@ -2392,16 +2549,8 @@ function column() {
   outlined(g, 60);
   return c;
 }
-/** 둥근 것을 찍는 붓: 가운데서의 거리(0~1), 각도, 픽셀 자리로 색을 정한다 */
-function round(n, color) {
-  const [c, g] = pen(n + 4, n + 4), m = (n + 3) / 2;
-  for (let y = 0; y < n + 4; y++) for (let x = 0; x < n + 4; x++) { const now = color(Math.hypot(x - m, y - m) / (n / 2), Math.atan2(y - m, x - m), x - m, y - m); if (now) { g.fillStyle = now; g.fillRect(x, y, 1, 1); } }
-  outlined(g, n + 4);
-  return c;
-}
-const lit = (x, y) => (-x - y) / 40;
 /** 위에서 본 작은 화산: 골이 진 비탈, 밝은 분화구 턱, 그 안의 용암 */
-const cone = () => round(104, (q, a, x, y) => {
+const cone = () => disk(104, (q, a, x, y) => {
   const edge = 0.93 + 0.05 * Math.sin(a * 5 + 1) + 0.03 * Math.sin(a * 11), mouth = 0.3 + 0.03 * Math.sin(a * 4);
   if (q > edge) return null;
   if (q < mouth - 0.09) return facet(x + 60, y + 60, 9) !== facet(x + 61, y + 61, 9) ? '#ffd35a' : '#f0561c';
@@ -2412,7 +2561,7 @@ const cone = () => round(104, (q, a, x, y) => {
   return k > 0.75 ? '#8a6a5c' : k > 0.1 ? '#6f5249' : k > -0.6 ? '#56403c' : '#3e2e2f';
 });
 /** 지하 화염핵: 빛이 새는 껍질 조각에 싸인 불덩이 */
-const coreBall = () => round(132, (q, a, x, y) => {
+const coreBall = () => disk(132, (q, a, x, y) => {
   if (q > 1) return null;
   if (q < 0.3) return q < 0.17 ? '#fffbe0' : '#ffe98a';
   const f = facet(x + 90, y + 90, 21), crack = f !== facet(x + 92, y + 90, 21) || f !== facet(x + 90, y + 92, 21) || f !== facet(x + 91, y + 91, 21);
@@ -2421,38 +2570,16 @@ const coreBall = () => round(132, (q, a, x, y) => {
   return q < 0.42 ? '#f0702a' : k > 0.9 ? '#8b4a48' : k > 0 ? '#6a343c' : k > -0.9 ? '#4e2632' : '#381a28';
 });
 /** 타고 남은 그루터기 */
-const stump = () => round(26, (q, a, x, y) => {
+const stump = () => disk(26, (q, a, x, y) => {
   const root = 0.62 + 0.38 * Math.max(0, Math.cos(a * 5 + 0.7)) ** 6;
   if (q > root) return null;
   if (q > 0.56) return lit(x, y) > 0 ? '#4a3a38' : '#30262a';
   return q < 0.12 ? '#ff8a2a' : Math.floor(q * 13) % 2 ? '#2a2024' : '#54413c';
 });
-/** 잎이 다 탄 덤불: 가지가 사방으로 뻗고 끝에 불씨가 남았다 */
-function scrub() {
-  const n = 44, [c, g] = pen(n, n), r = makeRandom(31);
-  for (let i = 0; i < 11; i++) {
-    let a = i / 11 * Math.PI * 2 + r() * 0.4, x = n / 2, y = n / 2;
-    const long = 11 + r() * 7;
-    for (let k = 0; k < long; k++) {
-      a += (r() - 0.5) * 0.35; x += Math.cos(a); y += Math.sin(a);
-      g.fillStyle = k > long - 2 ? (i % 3 ? '#8b6a58' : '#ff8a2a') : i % 2 ? '#5c4640' : '#4a3835'; g.fillRect(Math.round(x), Math.round(y), k < long * 0.5 ? 2 : 1, k < long * 0.5 ? 2 : 1);
-      if (k > 4 && k % 4 === 0) { const s = k % 8 ? 1 : -1; for (let m = 1; m < 5; m++) { g.fillStyle = '#6b5148'; g.fillRect(Math.round(x + Math.cos(a + s * 0.9) * m), Math.round(y + Math.sin(a + s * 0.9) * m), 1, 1); } }
-    }
-  }
-  outlined(g, n);
-  return c;
-}
-/** 자갈과 불씨 */
-function ember() {
-  const [c, g] = pen(18, 18);
-  for (const [x, y, w, h, top, body] of [[3, 5, 5, 4, '#8d7568', '#66504e'], [10, 9, 4, 3, '#7a6459', '#54413f'], [8, 3, 3, 2, '#ffd35a', '#ff7a22']]) { g.fillStyle = body; g.fillRect(x, y, w, h); g.fillStyle = top; g.fillRect(x, y, w - 1, 1); }
-  outlined(g, 18);
-  return c;
-}
 /** 소품 그림표. 이름은 map.js 가 놓는 종류와 같다 */
 function volcanoProps(art) {
   const rock = recolor(art.rock, STONE), hole = (x, y) => Math.hypot(x - 23.5, y - 23.5) < 11, vent = recolor(art.vent, STONE);
-  return { rock, vent: repaint(vent, (x, y, was) => (was && hole(x, y) ? (Math.hypot(x - 23.5, y - 23.5) < 6 ? '#ff9630' : '#a83018') : was)), column: column(), cinder: cinder(cut(rock, () => true)), cone: cone(), core: coreBall(), stump: stump(), scrub: scrub(), ember: ember(), bone: null };
+  return { rock, vent: repaint(vent, (x, y, was) => (was && hole(x, y) ? (Math.hypot(x - 23.5, y - 23.5) < 6 ? '#ff9630' : '#a83018') : was)), column: column(), cinder: cinder(cut(rock, () => true)), cone: cone(), core: coreBall(), stump: stump(), scrub: twigs(['#5c4640', '#4a3835', '#6b5148'], '#8b6a58', '#ff8a2a'), ember: pebbles([['#8d7568', '#66504e'], ['#7a6459', '#54413f'], ['#ffd35a', '#ff7a22']]), bone: null };
 }
 /** 재에 묻힌 뼈. 조각마다 테두리, 몸, 빛을 차례로 칠해 이어진 뼈로 보이게 한다 */
 function paintBones(g, { bones, eyes, nose }) {
@@ -2492,6 +2619,165 @@ const volcanoMini = (level) => ({ ash: FLOORS[level - 1].ash[1], slab: FLOORS[le
 
 return { paintVolcano, volcanoProps, paintBones, stirLava, breatheCore, volcanoMini };
 })();
+const { paintIce, paintPits, iceProps, glintIce, iceMini } = (() => {
+// 빙하의 바닥, 빙판, 소품. 그림 파일 없이 코드로 찍는다(바위와 분출구만 있던 그림의 색을 바꿔 쓴다).
+
+/** 구역마다 바닥 색. snow 는 눈, slab 은 드러난 언 땅, ice 는 빙판 */
+const FLOORS = [
+  { snow: ['#a9bdd2', '#b5c8da', '#c1d2e2'], slab: ['#7f8896', '#8a93a0', '#959daa'], ice: ['#5fa3c8', '#6aaed1', '#77b9d9'] },
+  { snow: ['#a3b9d0', '#afc4d9', '#bccfe1'], slab: ['#8ea6bf', '#99b0c8', '#a4bad0'], ice: ['#4f96bf', '#599fc7', '#65aacf'] },
+  { snow: ['#4d739a', '#567da4', '#6088ae'], slab: ['#3f6088', '#476a92', '#50749b'], ice: ['#5fb1d6', '#6dbcde', '#7cc7e6'] },
+  { snow: ['#94a7bf', '#a0b2c8', '#adbed1'], slab: ['#646f87', '#6e7991', '#78839a'], ice: ['#5597bd', '#60a2c7', '#6cadd0'] },
+  { snow: ['#8b98aa', '#97a4b5', '#a4b1c1'], slab: ['#6c7178', '#767b81', '#80858a'], ice: ['#5c9fc6', '#68aace', '#75b5d6'] },
+  { snow: ['#7391b8', '#7e9cc2', '#8aa8cc'], slab: ['#5a78a4', '#6483ae', '#6e8db7'], ice: ['#3f7fb2', '#4989bb', '#5494c4'] },
+];
+const FROST = { rim: '#e4f6ff', edge: '#3d7ba6', crack: '#d2f1ff', fine: '#a5daf0', shine: '#a4d8ee' };
+const STONE = ['#141a2e', '#2f3a55', '#515f7e', '#8191ad', '#dfeaf4'];
+const BEAST = { flesh: '#173a63', deep: '#0f2a4e', bone: '#4f86b4' };
+
+/** 얼음 밑에 잠든 거대한 용의 그림자. 1은 살, 2는 비치는 뼈, 3은 짙은 속 */
+function sleeper({ x: cx, y: cy, a }, w, h) {
+  const FLESH = '#500000', RIB = '#00ff00', DEEP = '#ff0000', n = 680, [, g] = pen(n, n), mask = new Uint8Array(w * h);
+  g.translate(n / 2, n / 2); g.rotate(a);
+  const shape = (color, pts) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
+  const line = (color, width, pts) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
+  const spine = Array.from({ length: 81 }, (_, i) => { const u = 236 - i * 6.2; return [u, 26 * Math.sin((u - 236) * 0.0125)]; }), body = (i) => (i < 10 ? 13 + i * 0.6 : i < 38 ? 19 + 25 * Math.sin((i - 10) / 28 * Math.PI) : Math.max(2.5, 19 - (i - 38) * 0.4)), at = (i) => spine[Math.round(i)];
+  for (const q of [-1, 1]) {                                            // 반쯤 접은 날개: 손가락뼈 넷 사이로 막이 처졌다
+    const [sx, sy] = at(17), root = [sx, sy + q * 26], wrist = [sx + 58, sy + q * 128], tips = [[sx + 34, sy + q * 312], [sx - 66, sy + q * 300], [sx - 150, sy + q * 246], [sx - 200, sy + q * 164]], sag = tips.flatMap((t, i) => { const next = tips[i + 1] ?? [at(38)[0], at(38)[1] + q * 16]; return [t, [lerp((t[0] + next[0]) / 2, wrist[0], 0.17), lerp((t[1] + next[1]) / 2, wrist[1], 0.17)]]; });
+    shape(FLESH, [root, wrist, ...sag, [at(38)[0], at(38)[1] + q * 8]]);
+    line(RIB, 10, [root, wrist]); for (const t of tips) line(RIB, 4.5, [wrist, t]);
+    for (const [i, out] of [[15, 1], [36, -1]]) { const [lx, ly] = at(i); line(DEEP, 15, [[lx, ly + q * 20], [lx + 24 * out, ly + q * 62]]); line(DEEP, 9, [[lx + 24 * out, ly + q * 62], [lx + 52, ly + q * 76]]); for (const k of [-10, 0, 10]) line(DEEP, 4, [[lx + 52, ly + q * 76], [lx + 74, ly + q * 76 + k]]); }
+  }
+  spine.forEach(([x, y], i) => { g.fillStyle = DEEP; g.beginPath(); g.arc(x, y, body(i), 0, 7); g.fill(); });
+  spine.forEach(([x, y], i) => { if (i % 2 === 0) { g.fillStyle = RIB; g.beginPath(); g.arc(x, y, Math.max(1.5, body(i) * 0.2), 0, 7); g.fill(); } });
+  for (let i = 14; i < 38; i += 4) for (const q of [-1, 1]) { const [x, y] = at(i); line(RIB, 3, [[x, y], [x - 9, y + q * body(i) * 0.5], [x - 22, y + q * body(i) * 0.84]]); }
+  shape(DEEP, [[222, -21], [252, -25], [306, -9], [308, 9], [252, 25], [222, 21]]);   // 머리와 뒤로 뻗은 뿔
+  for (const q of [-1, 1]) { line(RIB, 7, [[230, q * 16], [196, q * 38], [166, q * 42]]); g.fillStyle = RIB; g.beginPath(); g.arc(258, q * 13, 4, 0, 7); g.fill(); }
+  const [ex, ey] = at(80); shape(FLESH, [[ex + 16, ey], [ex - 6, ey - 20], [ex - 42, ey], [ex - 6, ey + 20]]);
+  const d = g.getImageData(0, 0, n, n).data;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4, X = Math.round(cx - n / 2 + x), Y = Math.round(cy - n / 2 + y); if (d[i + 3] > 110 && X >= 0 && Y >= 0 && X < w && Y < h) mask[Y * w + X] = d[i + 1] > 127 ? 2 : d[i] > 167 ? 3 : 1; }
+  return mask;
+}
+/** 눈 바닥과 빙판을 한 번에 찍는다 */
+function paintIce(g, map, level) {
+  const { w, h, phase, grass } = map, img = g.createImageData(w, h), d = img.data, look = FLOORS[level - 1], snow = look.snow.map(rgb), slab = look.slab.map(rgb), ice = look.ice.map(rgb), A = grainOf('ash'), B = grainOf('slab');
+  const F = Object.fromEntries(Object.entries(FROST).map(([k, v]) => [k, rgb(v)])), M = Object.fromEntries(Object.entries(BEAST).map(([k, v]) => [k, rgb(v)])), frozen = poolPixels(map, map.ice, 'ice'), under = map.relic ? sleeper(map.relic, w, h) : null;
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 1 : frozen[y * w + x]), plates = new Float32Array(w * h), near = (x, y) => plates[Math.min(h - 1, y) * w + Math.min(w - 1, x)], GRAIN = 74;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (frozen[y * w + x]) plates[y * w + x] = facet(x + 9 * Math.sin(y * 0.06), y + 9 * Math.sin(x * 0.05), GRAIN);
+  const put = (i, c, k) => { d[i] = c[0] * k; d[i + 1] = c[1] * k; d[i + 2] = c[2] * k; d[i + 3] = 255; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = y * w + x, i = j * 4, u = x / 32, v = y / 32, t = (y % TEX) * TEX + x % TEX;
+    if (frozen[j]) {
+      if (!at(x - 1, y) || !at(x, y - 1) || !at(x + 1, y) || !at(x, y + 1)) { put(i, F.rim, 1); continue; }
+      if (!at(x - 3, y) || !at(x, y - 4)) { put(i, F.edge, 1); continue; }                                            // 눈둑이 드리운 그늘
+      const f = near(x, y), split = f !== near(x + 1, y + 1), fine = Math.abs(Math.sin(x * 0.043 + 2.4 * Math.sin(y * 0.021 + f * 9)) + Math.sin(y * 0.05 + f * 20)) < 0.022;   // 큰 금과 실금
+      const slant = Math.sin((x + y * 0.6) * 0.034 + phase[0] + f * 5) + 0.5 * Math.sin((x + y * 0.6) * 0.11), sheen = slant > 1.3 && hash(x >> 2, y >> 2) > 0.12, m = under?.[j] ?? 0;
+      if (m) { put(i, split ? F.fine : m === 2 ? M.bone : m === 3 ? M.deep : M.flesh, sheen ? 1.35 : 0.94 + 0.12 * f); continue; }
+      put(i, split ? F.crack : fine ? F.fine : sheen ? F.shine : ice[Math.min(2, Math.floor(f * 3))], split || fine || sheen ? 1 : hash(x >> 1, y >> 1) > 0.985 ? 1.18 : 1);
+      continue;
+    }
+    if (at(x + 2, y) || at(x, y + 3)) { put(i, snow[2], 1.07); continue; }                                            // 빙판 가의 눈둑
+    const f = Math.sin(u * 0.55 + phase[0]) + Math.sin(v * 0.65 + phase[1]) + Math.sin((u + v) * 0.4 + phase[2]) - grass + 0.07 * (hash(x >> 1, y >> 1) - 0.5) + 0.05 * Math.sin(x * 0.19 + y * 0.07);
+    if (f > 0) put(i, slab[B.tone[t]], f < 0.04 ? 0.8 : B.dim[t] < 1 ? 0.88 : B.dim[t]);
+    else put(i, snow[A.tone[t]], f > -0.05 ? 1.08 : hash(x, y) > 0.994 ? 1.14 : A.dim[t] < 1 ? 0.95 : 1);
+  }
+  g.putImageData(img, 0, 0);
+}
+/** 물구멍이나 깊은 틈 */
+function paintPits(g, map, solid) {
+  const { w, h, water } = map, at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 1 : solid[y * w + x]), img = g.getImageData(0, 0, w, h), d = img.data, DEPTH = water ? 7 : 26;
+  const wall = (water ? ['#b9e3f3', '#6fb2d0'] : ['#a9dcf5', '#5a9fd0', '#33699f', '#1d4170', '#122a50']).map(rgb), deep = rgb(water ? '#123a58' : '#0a1834'), mid = rgb(water ? '#1a4a6a' : '#0e2042'), foam = rgb('#7fc4dc'), rim = rgb('#eaf8ff');
+  const put = (x, y, c) => { const i = (y * w + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!at(x, y)) { if (at(x, y + 2) || at(x, y - 1) || at(x + 1, y) || at(x - 1, y)) put(x, y, rim); continue; }
+    let k = 1; while (k <= DEPTH && at(x, y - k)) k++;                 // 위쪽 벽에서 얼마나 내려왔나
+    if (k <= DEPTH) { const q = Math.min(wall.length - 1, Math.floor((k - 1 + 3 * hash(x >> 2, 5)) / (DEPTH + 3) * wall.length)); put(x, y, wall[q]); continue; }
+    put(x, y, water && Math.sin(x * 0.13 + 2 * Math.sin(y * 0.09)) + Math.sin(y * 0.31) > 1.62 ? foam : Math.sin(x * 0.05) + Math.sin(y * 0.08 + x * 0.03) > 0.7 ? mid : deep);
+  }
+  g.putImageData(img, 0, 0);
+}
+/** 위에서 본 전나무: 층층이 별처럼 뻗은 가지에 눈이 얹혔다 */
+const pine = () => disk(56, (q, a, x, y) => {
+  const tiers = [[0.24, 6, 0.4], [0.5, 8, 1.1], [0.76, 11, 0.2], [1, 13, 0.9]];
+  for (const [size, n, turn] of tiers) {
+    const edge = size * (0.84 + 0.16 * Math.cos(a * n + turn));
+    if (q >= edge) continue;
+    const m = (edge - q) / size;
+    if (m < 0.09) return '#17303a';
+    if (m < 0.24) return lit(x, y) > 0.1 ? '#4f8a7c' : '#2c5a58';
+    return lit(x, y) + 0.35 * Math.cos(a * n + turn) + (hash(x, y) - 0.5) * 0.25 > -0.25 ? (m > 0.5 ? '#f4faff' : '#d6e5f1') : '#8fb0c4';
+  }
+  return null;
+});
+/** 사방으로 뻗은 수정. 가운데 줄이 빛나고 한쪽 면은 그늘진다 */
+function crystal() {
+  const n = 60, [c, g] = pen(n, n), r = makeRandom(12), spikes = Array.from({ length: 9 }, (_, i) => ({ a: i / 9 * Math.PI * 2 + (r() - 0.5) * 0.4, long: 15 + r() * 12, wide: 4.2 + r() * 2.4 })).sort((p, q) => Math.sin(p.a) * p.long - Math.sin(q.a) * q.long);
+  for (const s of [...spikes, { a: -1.9, long: 11, wide: 6.5 }]) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = x - n / 2 + 0.5, dy = y - n / 2 + 0.5, u = dx * Math.cos(s.a) + dy * Math.sin(s.a), v = dy * Math.cos(s.a) - dx * Math.sin(s.a), half = u < s.long * 0.66 ? s.wide : s.wide * (s.long - u) / (s.long * 0.34);
+    if (u < -2 || u > s.long || Math.abs(v) > half) continue;
+    const bright = v * Math.cos(s.a) - 0.6 * v * Math.sin(s.a) < 0;
+    g.fillStyle = Math.abs(v) > half - 0.9 ? '#2b5f96' : Math.abs(v) < 0.8 ? '#f2fdff' : bright ? (u > s.long * 0.6 ? '#c4f2ff' : '#8fd8f6') : u > s.long * 0.6 ? '#6cb6e4' : '#4a90c8'; g.fillRect(x, y, 1, 1);
+  }
+  outlined(g, n);
+  return c;
+}
+/** 떨어져 나온 얼음덩이: 큼직한 면마다 밝기가 다르다 */
+const serac = () => disk(50, (q, a, x, y) => {
+  if (q > 0.86 + 0.14 * Math.cos(a * 5 + 0.6) * Math.cos(a * 2)) return null;
+  const f = facet(x + 80, y + 80, 17), k = lit(x, y) * 1.2 + (f - 0.5) * 1.5;
+  if (f !== facet(x + 81, y + 81, 17)) return '#e9f9ff';
+  return q < 0.5 && k > -0.2 ? '#dcf1fb' : k > 0.6 ? '#b9e2f4' : k > -0.1 ? '#8cc6e4' : k > -0.8 ? '#619fca' : '#437bad';
+});
+/** 얼음에 갇힌 옛 짐승: 맑은 얼음덩이 속에 웅크린 그림자 */
+const frozen = () => disk(84, (q, a, x, y) => {
+  const box = Math.max(Math.abs(x * 0.96 + y * 0.18), Math.abs(y * 1.04 - x * 0.18), (Math.abs(x) + Math.abs(y)) * 0.76) / 38;
+  if (box > 1) return null;
+  if (box > 0.9) return lit(x, y) > 0 ? '#f0fbff' : '#4b86b6';
+  const f = facet(x + 70, y + 70, 30), streak = Math.abs(((x + y) % 23 + 23) % 23 - 4) < 1.2 && hash(x >> 3, y >> 3) > 0.35;
+  const curl = Math.hypot(x, y), A = Math.atan2(y, x), tail = Math.abs(curl - 19 - 1.5 * A) < 4.2 - 1.1 * A && A > -2.6, head = Math.hypot((x + 17) * 0.8, y + 15) < 8.5, trunk = Math.hypot(x + 3, y + 2) < 12, eye = Math.hypot(x + 20, y + 16) < 1.6, paw = Math.hypot(x - 10, y - 8) < 4.5 || Math.hypot(x + 14, y - 9) < 4.5;
+  if (eye) return '#9fe9ff';
+  if (tail || head || trunk || paw) return streak ? '#4f8fbd' : trunk && Math.abs(y + x * 0.4) < 1.4 ? '#4a7fae' : '#1d4672';
+  if (streak) return '#dff5ff';
+  return f !== facet(x + 71, y + 71, 30) ? '#cdeefb' : f > 0.55 ? '#8ecbe8' : '#7bbbdc';
+});
+/** 눈을 뒤집어쓴 그루터기 */
+const snowStump = () => disk(26, (q, a, x, y) => {
+  if (q > 0.62 + 0.38 * Math.max(0, Math.cos(a * 5 + 0.7)) ** 6) return null;
+  if (q > 0.56) return lit(x, y) > 0 ? '#6d6470' : '#3c3a4c';
+  return lit(x, y) + 0.2 * Math.sin(a * 3) > -0.1 ? '#eef6fc' : Math.floor(q * 13) % 2 ? '#5d5260' : '#8b7a7c';
+});
+/** 서리가 앉은 마른 풀 포기 */
+const frostGrass = () => disk(34, (q, a, x, y) => {
+  const blade = Math.cos(a * 11 + 0.8 * Math.sin(a * 3)), reach = 0.5 + 0.5 * Math.max(0, blade) * (0.72 + 0.28 * Math.sin(a * 5 + 1));
+  if (q > reach) return null;
+  if (q < 0.2) return '#6d8ba3';
+  return blade > 0.72 ? '#f1f8fd' : blade > 0.1 ? (lit(x, y) > 0 ? '#cfe2ef' : '#a9c6d9') : '#7f9fb6';
+});
+/** 바위 윗면에 눈을 얹는다: 위쪽과 왼쪽 면만 하얗다 */
+const snowCap = (rock) => repaint(rock, (x, y, was) => (was && was !== STONE[0] && (y - 26) * 1.1 + (x - 34) * 0.35 + 4 * Math.sin(x * 0.5) + 3 * Math.sin(x * 0.23 + 2) < 0 ? (hash(x >> 1, y >> 1) > 0.86 ? '#c3d8ea' : '#eaf4fc') : was));
+/** 소품 그림표. 이름은 map.js 가 놓는 종류와 같다 */
+function iceProps(art) {
+  const vent = recolor(art.vent, STONE), hole = (x, y) => Math.hypot(x - 23.5, y - 23.5);
+  return { rock: snowCap(recolor(art.rock, STONE)), vent: repaint(vent, (x, y, was) => (was && hole(x, y) < 11 ? (hole(x, y) < 6 ? '#dff8ff' : '#3f86c0') : was)), pine: pine(), crystal: crystal(), serac: serac(), frozen: frozen(), stump: snowStump(), frostbush: frostGrass(), shard: pebbles([['#f2fcff', '#8fcbe6'], ['#e2f4fd', '#77b4d6'], ['#ffffff', '#b4e1f2']]), bone: null };
+}
+/** 빙판이 군데군데 반짝이고, 얼음 밑에 잠든 것의 심장이 느리게 뛴다 */
+function glintIce(g, view, map, cam, clock) {
+  const STEP = 38, x1 = cam.x + cam.w, y1 = cam.y + cam.h, icy = (x, y) => isIce(map, x, y) || map.hazards.some((z) => z.kind === 'ice' && Math.hypot(z.x - x, z.y - y) < z.r - 8);
+  for (let j = Math.floor(cam.y / STEP); j * STEP < y1; j++) for (let i = Math.floor(cam.x / STEP); i * STEP < x1; i++) {
+    const seed = hash(i * 7 + 3, j * 3 + 1), p = (clock * (0.16 + seed * 0.14) + seed * 9) % 1, x = Math.round((i + hash(i, j)) * STEP), y = Math.round((j + hash(j, i + 50)) * STEP);
+    if (seed > 0.6 || p > 0.2 || !icy(x, y)) continue;
+    const n = p < 0.05 || p > 0.15 ? 1 : 3, sx = view.sx(x), sy = view.sy(y), z = view.z;
+    g.fillStyle = '#ffffff'; g.fillRect(sx - n * z, sy, (n * 2 + 1) * z, z); g.fillRect(sx, sy - n * z, z, (n * 2 + 1) * z);
+  }
+  if (!map.relic) return;
+  const { x, y, a } = map.relic, beat = Math.max(0, Math.sin(clock * 1.1)) ** 3, r = (46 + 22 * beat) * view.z, X = view.sx(x + 112 * Math.cos(a)), Y = view.sy(y + 112 * Math.sin(a)), f = g.createRadialGradient(X, Y, 0, X, Y, r);
+  f.addColorStop(0, `rgba(120,230,255,${0.16 + 0.34 * beat})`); f.addColorStop(1, 'rgba(60,160,255,0)');
+  g.globalCompositeOperation = 'lighter'; g.fillStyle = f; g.fillRect(X - r, Y - r, r * 2, r * 2); g.globalCompositeOperation = 'source-over';
+}
+const iceMini = (level) => ({ ash: FLOORS[level - 1].snow[1], slab: FLOORS[level - 1].slab[1], ice: '#8fdcf5', pit: '#123a68' });
+
+return { paintIce, paintPits, iceProps, glintIce, iceMini };
+})();
 const { paintWalls, hedgeSpots, paintDeck, shrink, makeProps, paintPaved } = (() => {
 
 /** 벽의 색. top 은 어두운 것부터, face 는 앞으로 보이는 절벽 면, lip 은 빛 받는 모서리 */
@@ -2504,6 +2790,12 @@ const STYLES = {
   dune: { top: ['#a19a93', '#b0a9a1', '#beb7ae'], face: ['#5e5855', '#686260'], lip: '#ded8cd', line: '#3b3635', tall: 9, wavy: true },
   crater: { top: ['#54342e', '#613d35', '#70483d', '#805447'], face: ['#2a1a1a', '#382221'], lip: '#c08a68', line: '#140b0d', tall: 17, grain: 10 },
   core: { top: ['#2f1b30', '#3a2239', '#472a43', '#56344e'], face: ['#170c1a', '#221225'], lip: '#a8566a', line: '#0c0610', tall: 18, hex: 11 },
+  snowbank: { top: ['#c3d4e4', '#cddceb', '#d8e5f1', '#e3eef7'], face: ['#4c6285', '#5a7296'], lip: '#f8fdff', line: '#25304c', tall: 13, wavy: true },
+  floe: { top: ['#a9d3e8', '#b9deef', '#cbe9f5', '#dcf3fb'], face: ['#3a7199', '#4a86ae'], lip: '#ffffff', line: '#1c3a5c', tall: 11, grain: 13 },
+  icewall: { top: ['#1f3f6b', '#264a79', '#2e5788', '#386698'], face: ['#122a4e', '#193560'], lip: '#8fd4f2', line: '#0a1630', tall: 18, grain: 15 },
+  gorge: { top: ['#b4c5d9', '#c0d0e1', '#ccdae8'], face: ['#39415e', '#4b5574'], lip: '#f4faff', line: '#171c33', tall: 24, wavy: true, strata: true },
+  tundra: { top: ['#a7b5c5', '#b3c0cf', '#c0ccd9'], face: ['#4a4550', '#5a5560'], lip: '#eef5fb', line: '#23222f', tall: 12, wavy: true },
+  glacier: { top: ['#6d9fd0', '#7dadd9', '#8fbce2', '#a3cbea'], face: ['#234a80', '#2e5a94'], lip: '#e2f6ff', line: '#12264a', tall: 20, grain: 18 },
   kelp: { top: ['#0c3b33', '#0f463b', '#125245'], face: ['#07231f', '#0a2c27'], lip: '#1d7a5c', line: '#051b19', tall: 5, grain: 6 },
 };
 /** 육각 기둥 무늬: 고른 색, 이음매인지, 빛 받는 모서리인지 */
@@ -2516,14 +2808,15 @@ function hexCell(x, y, R) {
   return [hash(bi, bj), second - best < 1.3, second - best < 3.2 && side < 0];
 }
 /** 벽인 픽셀 표 */
-function solidPixels({ w, h, walls, ship }) {
-  if (walls.style !== 'hull') return smoothPixels(walls, w, h, 1);
+function solidPixels({ w, h, walls, pits, ship }) {
+  if (walls.style !== 'hull') return smoothPixels(pits ? { ...walls, on: walls.on.map((v, i) => (pits.on[i] ? 0 : v)) } : walls, w, h, 1);
   const out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (hullAt(ship, x, y) === 'wall') out[y * w + x] = 1;
   return out;
 }
 function paintWalls(g, map) {
   if (!map.walls) return;
+  if (map.pits) paintPits(g, map, smoothPixels(map.pits, map.w, map.h, 0));
   const { w, h, ship } = map, s = STYLES[map.walls.style], solid = solidPixels(map), top = s.top.map(rgb), face = s.face.map(rgb), lip = rgb(s.lip), line = rgb(s.line);
   const layer = makeCanvas(w, h), lg = layer.getContext('2d'), img = lg.createImageData(w, h), d = img.data, at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 1 : solid[y * w + x]);
   const ca = ship ? Math.cos(ship.a) : 1, sa = ship ? Math.sin(ship.a) : 0;
@@ -2532,7 +2825,7 @@ function paintWalls(g, map) {
     const i = (y * w + x) * 4;
     if (!solid[y * w + x]) { if (at(x - 4, y - 7) || at(x - 2, y - 3)) put(i, [4, 10, 24], 1, 105); continue; }
     if (!at(x + 1, y) || !at(x - 1, y) || !at(x, y + 1) || !at(x, y - 1)) { put(i, line, 1, 255); continue; }
-    if (!at(x, y + s.tall)) { const edge = at(x, y + s.tall - 1); put(i, edge ? line : face[hash(x >> 1, 3) > 0.5 ? 1 : 0], edge ? 1 : 0.85 + 0.3 * hash(x >> 2, y >> 3), 255); continue; }
+    if (!at(x, y + s.tall)) { const edge = at(x, y + s.tall - 1); put(i, edge ? line : face[s.strata ? hash((y + 2 * Math.sin(x * 0.05)) >> 2, 8) > 0.5 ? 1 : 0 : hash(x >> 1, 3) > 0.5 ? 1 : 0], edge ? 1 : 0.85 + 0.3 * hash(x >> 2, y >> 3), 255); continue; }
     if (!at(x, y - 2) || !at(x - 2, y) || !at(x, y + s.tall + 1)) { put(i, lip, 1, 255); continue; }
     if (s.plank) { const u = x * ca + y * sa, v = y * ca - x * sa, row = Math.floor(v / 8), seam = ((v % 8) + 8) % 8 < 1 || ((u + row * 37) % 46 + 46) % 46 < 1; put(i, top[Math.floor(hash(row, Math.floor((u + row * 37) / 46)) * 3)], seam ? 0.55 : 1, 255); continue; }
     if (s.brick) { const row = Math.floor(y / 11), bx = x + (row % 2) * 9, seam = y % 11 === 0 || bx % 18 === 0; put(i, top[Math.floor(hash(row, Math.floor(bx / 18)) * 3)], seam ? 0.55 : hash(x >> 1, y >> 1) > 0.93 ? 0.8 : 1, 255); continue; }
@@ -2606,7 +2899,7 @@ return { paintWalls, hedgeSpots, paintDeck, shrink, makeProps, paintPaved };
 const { paintGround, paintMinimap } = (() => {
 
 /** 제 바닥과 소품을 가진 서식지. 없으면 심해 타일에 색을 입힌다 */
-const THEMES = { volcano: { paint: paintVolcano, props: volcanoProps, mini: volcanoMini } };
+const THEMES = { volcano: { paint: paintVolcano, props: volcanoProps, mini: volcanoMini, melts: 'lava' }, ice: { paint: paintIce, props: iceProps, mini: iceMini, melts: 'ice' } };   // melts: 바닥과 함께 칠하는 웅덩이
 /** 타일 시트 좌표. 열쇠는 왼위·오른위·왼아래·오른아래 모퉁이(1=해초) */
 const FLOOR = { 1101: [0, 0], 1010: [32, 0], '0100': [64, 0], 1100: [96, 0], '0110': [0, 32], 1000: [32, 32], '0000': [64, 32], '0001': [96, 32], 1011: [0, 64], '0011': [32, 64], '0010': [64, 64], '0101': [96, 64], 1111: [0, 96], 1110: [32, 96], 1001: [64, 96], '0111': [96, 96] };
 const DEEPER = [0, 0.08, 0.16, 0.26, 0.34, 0.4];                 // 깊은 구역일수록 바닥이 어둡다
@@ -2647,14 +2940,14 @@ function paintTiles(g, map, floor) {
     g.drawImage(floor, sx, sy, T, T, x * T, y * T, T, T);
   }
 }
-const SHRUNK = ['rock', 'coral', 'tube', 'weed', 'star', 'column', 'cinder', 'stump', 'scrub', 'ember'];
+const SHRUNK = ['rock', 'coral', 'tube', 'weed', 'star', 'column', 'cinder', 'stump', 'scrub', 'ember', 'pine', 'crystal', 'serac', 'frostbush', 'shard'];
 /** 움직이지 않는 바닥 전체를 한 장으로 */
 function paintGround(world, art) {
   const { map, habitat, level } = world, c = makeCanvas(map.w, map.h), g = c.getContext('2d'), theme = THEMES[habitat], tone = theme ? null : HABITATS[habitat].ground, full = { ...art, ...makeProps(), ...theme?.props(art) };
   const I = { ...full, ...Object.fromEntries(SHRUNK.filter((k) => full[k]).map((k) => [k, shrink(full[k], map.prop)])) };
   if (theme) theme.paint(g, map, level); else paintTiles(g, map, I.floor);
   const wash = (mode, color, alpha) => { g.globalCompositeOperation = mode; g.globalAlpha = alpha; g.fillStyle = color; g.fillRect(0, 0, map.w, map.h); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; };
-  const still = map.hazards.filter((h) => HAZARDS[h.kind].type === 'pool' && !HAZARDS[h.kind].drift && !HAZARDS[h.kind].flow && !(theme && h.kind === 'lava'));
+  const still = map.hazards.filter((h) => HAZARDS[h.kind].type === 'pool' && !HAZARDS[h.kind].drift && !HAZARDS[h.kind].flow && h.kind !== theme?.melts);
   const put = (o) => { const i = I[o.kind]; if (!i) return; shade(g, i, o.x, o.y); g.drawImage(i, Math.round(o.x - i.width / 2), Math.round(o.y - i.height / 2)); };
   if (map.tone) { wash('color', map.tone[0], map.tone[1]); wash('multiply', map.tone[0], map.tone[2]); }
   if (map.paved) paintPaved(g, map.paved);
@@ -2676,9 +2969,11 @@ function paintMinimap(world, w, h) {
   for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { g.fillStyle = isGrass(map, x / k / MAP.tile, y / k / MAP.tile) ? mini?.slab ?? '#1d6f68' : mini?.ash ?? '#8f937c'; g.fillRect(x, y, 2, 2); }
   if (!mini && HABITATS[habitat].ground) { g.globalCompositeOperation = 'color'; g.fillStyle = HABITATS[habitat].ground; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
   if (map.lava) { g.fillStyle = HAZARDS.lava.color; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (isLava(map, (x + 0.5) / k, (y + 0.5) / k)) g.fillRect(x, y, 1, 1); }
+  if (map.ice) { g.fillStyle = mini.ice; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (isIce(map, (x + 0.5) / k, (y + 0.5) / k)) g.fillRect(x, y, 1, 1); }
   for (const z of map.hazards) { const r = Math.max(1, Math.round(z.r * k * 0.8)); g.globalAlpha = HAZARDS[z.kind].type === 'pool' ? 0.75 : 1; g.fillStyle = HAZARDS[z.kind].color; const n = HAZARDS[z.kind].type === 'pool' ? r : 1; g.fillRect(Math.round(z.x * k) - n, Math.round(z.y * k) - n, n * 2 + 1, n * 2 + 1); }
   g.globalAlpha = 1; g.fillStyle = map.walls?.style === 'kelp' ? '#0b3a30' : map.walls?.style === 'hull' ? '#7c5439' : '#26323f';
   if (map.walls) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (isWall(map, (x + 0.5) / k, (y + 0.5) / k)) g.fillRect(x, y, 1, 1);
+  if (map.pits) { g.fillStyle = mini.pit; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (isPit(map, (x + 0.5) / k, (y + 0.5) / k)) g.fillRect(x, y, 1, 1); }
   g.fillStyle = '#26323f';
   for (const s of map.solids) { if (s.kind === 'core') continue; const r = Math.max(s.kind === 'bone' ? 1 : 2, Math.round(s.r * k)); g.fillRect(Math.round(s.x * k) - r, Math.round(s.y * k) - r, r * 2, r * 2); }
   return c;
@@ -2794,6 +3089,7 @@ function makeTerrain() {
   return {
     under(g, view, world, clock, effects, canvas, cam) {
       if (world.habitat === 'volcano') { stirLava(g, view, world.map, cam, clock); breatheCore(g, view, world.map, clock); }
+      if (world.habitat === 'ice') glintIce(g, view, world.map, cam, clock);
       for (const h of world.map.hazards) {
         const z = HAZARDS[h.kind], px = view.sx(h.x), py = view.sy(h.y), m = MARGIN + h.r * view.z;
         if (px < -m || py < -m || px > canvas.width + m || py > canvas.height + m) continue;
