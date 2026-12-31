@@ -89,14 +89,14 @@ const NPC_GROWTH = 0.02;           // 잡아먹을 때마다 기본 크기의 2%
 const NPC_GROWTH_MAX = 1.2;
 const LAST_STAGE = 7;
 
-/** 모든 계통이 함께 쓰는 성장표. 이름과 그림은 evolutions.js */
+/** 모든 계통이 함께 쓰는 성장표. 이름과 그림은 evolutions.js. xp 는 구역 시간을 4~5분에 가깝게 하려고 기획서(100, 200, 350, 550, 850, 1200)보다 1.5~2배로 늘렸다(12/31) */
 const STAGES = [
-  { stage: 1, size: 10, maxHp: 100, xp: 100, speed: 112 },
-  { stage: 2, size: 18, maxHp: 150, xp: 200, speed: 118 },
-  { stage: 3, size: 32, maxHp: 220, xp: 350, speed: 121 },
-  { stage: 4, size: 55, maxHp: 320, xp: 550, speed: 124 },
-  { stage: 5, size: 90, maxHp: 460, xp: 850, speed: 127 },
-  { stage: 6, size: 145, maxHp: 650, xp: 1200, speed: 130 },
+  { stage: 1, size: 10, maxHp: 100, xp: 160, speed: 112 },
+  { stage: 2, size: 18, maxHp: 150, xp: 340, speed: 118 },
+  { stage: 3, size: 32, maxHp: 220, xp: 530, speed: 121 },
+  { stage: 4, size: 55, maxHp: 320, xp: 900, speed: 124 },
+  { stage: 5, size: 90, maxHp: 460, xp: 1550, speed: 127 },
+  { stage: 6, size: 145, maxHp: 650, xp: 2100, speed: 130 },
   { stage: 7, size: 230, maxHp: 1000, xp: 1, speed: 130 },
 ];
 /** 구역마다 크기 1을 몇으로 줄여 보일지. 다음 단계 크기가 화면에서 이만큼이 되게 한다 */
@@ -1870,7 +1870,7 @@ function unpackWorld(d) {
   if (moved) populate(world);
   return world;
 }
-const emptyProfile = () => ({ schema: SCHEMA, cleared: [], codex: Object.fromEntries(NORMAL.map((h) => [h, []])), records: {}, chaosRuns: [], settings: { volume: 0.6, palette: 'basic' } });
+const emptyProfile = () => ({ schema: SCHEMA, cleared: [], codex: Object.fromEntries(NORMAL.map((h) => [h, []])), records: {}, chaosRuns: [], settings: { volume: 0.6, music: 0.5, palette: 'basic' } });
 const isUnlocked = (profile, mode) => mode === 'sea' || (mode === CHAOS.id ? NORMAL.every((h) => profile.cleared.includes(h)) : profile.cleared.includes('sea'));
 function discover(profile, origin, stage) {
   if (profile.codex[origin].includes(stage)) return profile;
@@ -3907,10 +3907,10 @@ function makeScreens(renderer, actions, getProfile) {
       show('codex', '괴수 도감', row(...tabs), el('div.forms', ...EVOLUTIONS[origin].map((f, i) => codexCard(origin, i + 1))), row(el('span.count', `발견 ${total} / 35`), button('첫 화면으로', actions.menu)));
     },
     settings(back) {
-      const { volume, palette } = getProfile().settings, slider = el('input');
-      Object.assign(slider, { type: 'range', min: 0, max: 1, step: 0.1, value: volume, oninput: () => actions.setting({ volume: Number(slider.value) }) }); slider.setAttribute('aria-label', '효과음 크기');
+      const now = getProfile().settings, { palette } = now;
+      const slider = (key, label) => { const s = el('input'); Object.assign(s, { type: 'range', min: 0, max: 1, step: 0.1, value: now[key], oninput: () => actions.setting({ [key]: Number(s.value) }) }); s.setAttribute('aria-label', `${label} 크기`); return [label, s]; };
       const pick = (name, label) => button(label, () => { actions.setting({ palette: name }); screens.settings(back); }, palette === name ? 'main' : 'sub');
-      show('settings', '설정', list([['효과음', slider], ['테두리 색', row(pick('basic', '기본'), pick('strong', '강한 대비'))]]), row(button('기록 모두 지우기', () => screens.confirmReset(back), 'danger'), button('돌아가기', back)));
+      show('settings', '설정', list([slider('volume', '효과음'), slider('music', '배경 음악'), ['테두리 색', row(pick('basic', '기본'), pick('strong', '강한 대비'))]]), row(button('기록 모두 지우기', () => screens.confirmReset(back), 'danger'), button('돌아가기', back)));
     },
     confirmReset(back) { show('settings', '기록 지우기', el('p', '해금, 도감, 완주 기록과 진행 중인 게임이 모두 지워집니다.'), row(button('취소', () => screens.settings(back), 'main'), button('모두 지우기', actions.reset, 'danger'))); },
     pause() { show('pause', '일시정지', row(button('계속하기', actions.resume, 'main'), button('처음부터', actions.restart), button('설정', () => screens.settings(screens.pause)), button('첫 화면으로', actions.menu), hubLink())); },
@@ -3945,6 +3945,7 @@ function makeSound() {
     /** 브라우저는 첫 클릭이나 키 입력 뒤에만 소리를 허락한다 */
     wake() { if (!ctx && window.AudioContext) ctx = new AudioContext(); if (ctx?.state === 'suspended') ctx.resume(); },
     setVolume(v) { volume = v; },
+    context: () => ctx,
     on(type) {
       if (!ctx || ctx.state !== 'running' || volume <= 0 || !NOTES[type] || ctx.currentTime - (lastAt[type] ?? -1) < GAP) return;
       lastAt = { ...lastAt, [type]: ctx.currentTime }; NOTES[type].forEach(play);
@@ -3953,6 +3954,134 @@ function makeSound() {
 }
 
 return { makeSound };
+})();
+const { STEPS, THEMES, pitch, degree, composeBar } = (() => {
+// 배경 음악의 악보. 음원 없이 서식지마다 음계, 화음, 가락을 셈으로 짓는다. 같은 자리는 늘 같은 곡이 된다.
+
+const STEPS = 16;                                                 // 한 마디는 열여섯 칸
+/** root 는 으뜸음(MIDI), scale 은 음계, chords 는 여덟 마디의 화음 자리. voices 는 악기 이름(music.js) */
+const THEMES = {
+  menu: { root: 50, scale: [0, 2, 3, 5, 7, 9, 10], bpm: 64, chords: [0, 0, 3, 3, 5, 5, 4, 0], pad: 'warm', lead: 'bell', bass: 'deep', arp: null, beat: null, density: 0.3, loud: 1, echo: 0.42 },
+  sea: { root: 50, scale: [0, 2, 3, 5, 7, 8, 10], bpm: 70, chords: [0, 0, 5, 5, 3, 3, 4, 4], pad: 'warm', lead: 'bell', bass: 'deep', arp: 'drop', beat: 'pulse', density: 0.36, loud: 1, echo: 0.46 },
+  volcano: { root: 40, scale: [0, 1, 3, 5, 7, 8, 10], bpm: 100, chords: [0, 0, 1, 0, 5, 5, 1, 0], pad: 'dark', lead: 'horn', bass: 'growl', arp: null, beat: 'drums', density: 0.42, loud: 1.25, echo: 0.22 },
+  ice: { root: 57, scale: [0, 2, 4, 6, 7, 9, 11], bpm: 76, chords: [0, 1, 0, 1, 5, 4, 1, 0], pad: 'glass', lead: 'bell', bass: 'deep', arp: 'chime', beat: null, density: 0.34, loud: 1, echo: 0.5 },
+  swamp: { root: 45, scale: [0, 2, 3, 5, 6, 8, 10], bpm: 84, chords: [0, 0, 3, 0, 5, 3, 1, 0], pad: 'dark', lead: 'reed', bass: 'pluck', arp: 'drop', beat: 'sticks', density: 0.4, loud: 1.25, echo: 0.3 },
+  lab: { root: 43, scale: [0, 2, 3, 5, 7, 8, 11], bpm: 112, chords: [0, 0, 5, 5, 3, 3, 4, 4], pad: 'glass', lead: 'pulse', bass: 'growl', arp: 'pulse', beat: 'machine', density: 0.38, loud: 1.4, echo: 0.28 },
+};
+const BEATS = {                                                          // 칸마다 [큰북, 작은북, 쇳소리] 의 세기(0~9)
+  pulse: ['8.......5.......', '................', '................'],
+  drums: ['9.....6.8.......', '....5.......6..4', '..2...2...2...2.'],
+  sticks: ['7.........5.....', '......4...4..3..', '2..2..2...2..2..'],
+  machine: ['8...6...8...6...', '....4.......4...', '2.3.2.3.2.3.2.33'],
+};
+const pitch = (midi) => 440 * 2 ** ((midi - 69) / 12);
+/** 음계의 n 번째 음(옥타브를 넘나든다) */
+const degree = ({ root, scale }, n) => root + 12 * Math.floor(n / scale.length) + scale[((n % scale.length) + scale.length) % scale.length];
+
+/** 여덟 칸짜리 짧은 가락 둘. 이것을 되풀이하고 조금씩 바꿔 한 곡을 만든다 */
+function motifs(r, density) {
+  return [0, 1].map(() => {
+    const out = []; let at = 2 * (r() * 4 | 0);
+    for (let step = 0; step < 16; step += 2) { if (step && r() > density * (step % 4 ? 0.8 : 1.5)) continue; at = Math.max(-2, Math.min(9, at + [-2, -1, -1, 1, 1, 2, 3][r() * 7 | 0])); out.push({ step, n: at }); }
+    return out;
+  });
+}
+const FORM = [0, null, 0, 1, 0, null, 1, null];                          // 가락이 나오는 마디. null 은 쉰다
+/** 곡의 한 마디를 음 목록으로. level(1~6)이 깊을수록 두껍고 빠듯해진다 */
+function composeBar(name, level, bar) {
+  const t = THEMES[name], notes = [], seed = [...name].reduce((s, c) => s * 31 + c.charCodeAt(0) | 0, level * 977), [one, two] = motifs(makeRandom(Math.abs(seed)), t.density), r = makeRandom(Math.abs(seed ^ (bar * 7919 + 13)));
+  const place = bar % 8, round = Math.floor(bar / 8), chord = t.chords[place], add = (voice, step, n, steps, loud) => notes.push({ voice, step, midi: degree(t, n), steps, loud });
+  if (bar % 2 === 0 || t.chords[place - 1] !== chord) [0, 2, 4].forEach((k) => add(t.pad, 0, chord + k + t.scale.length, t.chords[place + 1] === chord && bar % 2 === 0 ? 32 : 16, 0.5));
+  add(t.bass, 0, chord, level > 3 ? 6 : 12, 0.8); if (level > 1 || t.beat === 'drums') add(t.bass, 10, chord, 4, 0.55); if (level > 3) add(t.bass, 6, chord + (r() < 0.5 ? 4 : 0), 3, 0.5);
+  const tune = FORM[(place + (level % 2 ? 0 : 1)) % 8], line = tune === null ? [] : tune ? two : one;
+  if (round % 3 !== 2) line.forEach(({ step, n }, i) => {                // 센박에서는 화음 안의 음으로 맞춘다
+    const own = n + (r() < 0.16 ? (r() < 0.5 ? 1 : -1) : 0), k = step % 8 === 0 ? [0, 2, 4, 7, 9].reduce((a, b) => (Math.abs(b + chord - own) < Math.abs(a + chord - own) ? b : a)) + chord : own;
+    add(t.lead, step, k + t.scale.length * (t.root > 48 ? 1 : 2), Math.max(2, (line[i + 1]?.step ?? 16) - step), step % 8 === 0 ? 0.8 : 0.6);
+  });
+  if (t.arp) for (let step = 0; step < 16; step += level > 3 ? 2 : 4) if (r() < 0.45 + level * 0.06) add(t.arp, step, chord + [0, 2, 4, 7, 4, 2][(step / 2 + bar) % 6] + t.scale.length * (t.root > 55 ? 1 : 2), 2, 0.4);
+  if (t.beat && !(level === 1 && t.beat === 'pulse')) BEATS[t.beat].forEach((row, i) => [...row].forEach((c, step) => { if (c !== '.') notes.push({ voice: ['kick', 'tap', 'tick'][i], step, midi: 0, steps: 1, loud: Number(c) / 9 * (0.55 + level * 0.075) }); }));
+  return notes;
+}
+
+return { STEPS, THEMES, pitch, degree, composeBar };
+})();
+const { soundNote, makeBus, makeMusic } = (() => {
+// 배경 음악 연주. 악보(score.js)의 음을 Web Audio 로 그때그때 소리 낸다
+
+const AHEAD = 0.35, FADE_IN = 2.5, FADE_OUT = 1.6, LOUD = 1, HUSHED = 0.4;           // 미리 잡아 두는 시간(초), 곡이 바뀔 때 겹치는 시간
+/** 악기: 파형들 [모양, 음높이 배수, 세기], 커지는 시간, 사그라지는 모양, 거르는 높이 */
+const VOICES = {
+  warm: { waves: [['triangle', 1, 0.5], ['triangle', 1.004, 0.5], ['sine', 0.5, 0.4]], attack: 1.3, hold: true, cut: 900, gain: 0.1 },
+  dark: { waves: [['sawtooth', 1, 0.35], ['sawtooth', 1.006, 0.35], ['sine', 0.5, 0.5]], attack: 0.9, hold: true, cut: 480, gain: 0.11 },
+  glass: { waves: [['sine', 1, 0.6], ['sine', 2.002, 0.25], ['triangle', 1.003, 0.3]], attack: 1.1, hold: true, cut: 2400, gain: 0.075 },
+  deep: { waves: [['sine', 1, 0.9], ['triangle', 1, 0.3]], attack: 0.05, decay: 1.8, cut: 600, gain: 0.3 },
+  growl: { waves: [['sawtooth', 1, 0.5], ['square', 0.5, 0.25]], attack: 0.02, decay: 0.7, cut: 420, gain: 0.26 },
+  pluck: { waves: [['triangle', 1, 0.9], ['sine', 2, 0.2]], attack: 0.008, decay: 0.55, cut: 1100, gain: 0.32 },
+  bell: { waves: [['sine', 1, 0.8], ['sine', 2.76, 0.16], ['sine', 5.4, 0.05]], attack: 0.006, decay: 2.2, cut: 6000, gain: 0.13, wet: 0.7 },
+  horn: { waves: [['sawtooth', 1, 0.5], ['triangle', 1, 0.6]], attack: 0.07, decay: 1.1, cut: 1300, gain: 0.12, wet: 0.35 },
+  reed: { waves: [['square', 1, 0.32], ['triangle', 1, 0.6]], attack: 0.04, decay: 0.8, cut: 1500, gain: 0.12, wet: 0.45 },
+  pulse: { waves: [['square', 1, 0.4], ['square', 1.005, 0.3]], attack: 0.006, decay: 0.32, cut: 1900, gain: 0.09, wet: 0.4 },
+  drop: { waves: [['sine', 1, 0.9]], attack: 0.004, decay: 0.28, cut: 4000, gain: 0.09, wet: 0.8, bend: 1.5 },
+  chime: { waves: [['sine', 1, 0.7], ['sine', 3.01, 0.2]], attack: 0.004, decay: 1.1, cut: 7000, gain: 0.07, wet: 0.8 },
+};
+const noises = new WeakMap();
+function noiseOf(ctx) {
+  if (!noises.has(ctx)) { const b = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noises.set(ctx, b); }
+  return noises.get(ctx);
+}
+function drum(ctx, bus, kind, at, loud) {
+  const v = ctx.createGain(); v.connect(bus.dry);
+  if (kind === 'kick') {
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(120, at); o.frequency.exponentialRampToValueAtTime(42, at + 0.16); v.gain.setValueAtTime(0.34 * loud, at); v.gain.exponentialRampToValueAtTime(0.0001, at + 0.34);
+    o.connect(v); o.start(at); o.stop(at + 0.36); return;
+  }
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), long = kind === 'tap' ? 0.16 : 0.05; s.buffer = noiseOf(ctx); f.type = 'bandpass'; f.frequency.value = kind === 'tap' ? 900 : 6500; f.Q.value = 0.9;
+  v.gain.setValueAtTime((kind === 'tap' ? 0.28 : 0.1) * loud, at); v.gain.exponentialRampToValueAtTime(0.0001, at + long); s.connect(f).connect(v); s.start(at); s.stop(at + long + 0.02);
+}
+/** 음 하나를 at 초에 울린다 */
+function soundNote(ctx, bus, note, at, long) {
+  const d = VOICES[note.voice]; if (!d) { drum(ctx, bus, note.voice, at, note.loud); return; }
+  const v = ctx.createGain(), f = ctx.createBiquadFilter(), top = d.gain * note.loud, end = at + (d.hold ? long + 1.2 : Math.max(0.12, d.decay)), hz = pitch(note.midi); f.type = 'lowpass'; f.frequency.value = d.cut;
+  v.gain.setValueAtTime(0.0001, at); v.gain.linearRampToValueAtTime(top, at + d.attack);
+  if (d.hold) v.gain.setValueAtTime(top, Math.max(at + d.attack, at + long - 0.2));
+  v.gain.exponentialRampToValueAtTime(0.0001, end + (d.hold ? 0 : d.attack)); f.connect(v); v.connect(bus.dry);
+  if (d.wet) { const w = ctx.createGain(); w.gain.value = d.wet; v.connect(w).connect(bus.echo); }
+  for (const [type, ratio, loud] of d.waves) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; g.gain.value = loud; o.frequency.setValueAtTime(hz * ratio * (d.bend ?? 1), at); if (d.bend) o.frequency.exponentialRampToValueAtTime(hz * ratio, at + 0.06);
+    o.connect(g).connect(f); o.start(at); o.stop(end + d.attack + 0.05);
+  }
+}
+/** 한 곡이 지나는 길: 마른 소리와 메아리 */
+function makeBus(ctx, out, theme) {
+  const dry = ctx.createGain(), echo = ctx.createDelay(1.5), back = ctx.createGain(), soft = ctx.createBiquadFilter(); echo.delayTime.value = 60 / theme.bpm * 0.75; back.gain.value = theme.echo; soft.type = 'lowpass'; soft.frequency.value = 2600;
+  echo.connect(soft).connect(back).connect(echo); back.connect(dry); dry.connect(out);
+  return { dry, echo };
+}
+function makeMusic() {
+  let volume = 0.5, master = null, song = null;
+  const level = () => volume * LOUD;
+  const stop = (ctx) => { if (!song) return; const { dry } = song.bus; dry.gain.cancelScheduledValues(ctx.currentTime); dry.gain.setTargetAtTime(0, ctx.currentTime, FADE_OUT / 3); setTimeout(() => dry.disconnect(), (FADE_OUT * 2) * 1000); song = null; };
+  return {
+    setVolume(v) { volume = v; if (master) master.gain.setTargetAtTime(level(), master.context.currentTime, 0.1); },
+    /** 화면을 그릴 때마다 부른다. 곡이 바뀌면 겹쳐 넘기고, 곧 울릴 음을 미리 잡는다. hush 면 소리를 줄인다 */
+    tick(ctx, name, depth, hush) {
+      if (!ctx || ctx.state !== 'running') return;
+      if (!master) { master = ctx.createGain(); master.gain.value = level(); master.connect(ctx.destination); }
+      const key = `${name}${depth}`, theme = THEMES[name];
+      if (volume <= 0) { stop(ctx); return; }
+      if (song?.key !== key) { stop(ctx); const bus = makeBus(ctx, master, theme); bus.dry.gain.setValueAtTime(0, ctx.currentTime); bus.dry.gain.setTargetAtTime(theme.loud, ctx.currentTime, FADE_IN / 3); song = { key, bus, bar: 0, at: ctx.currentTime + 0.15, hush: false }; }
+      if (song.hush !== hush) { song.hush = hush; song.bus.dry.gain.cancelScheduledValues(ctx.currentTime); song.bus.dry.gain.setTargetAtTime(theme.loud * (hush ? HUSHED : 1), ctx.currentTime, 0.3); }
+      const step = 60 / theme.bpm / 4;
+      if (song.at < ctx.currentTime - step * STEPS) song.at = ctx.currentTime + 0.1;                 // 창을 떠났다 돌아왔으면 지난 음은 버린다
+      while (song.at < ctx.currentTime + AHEAD) {
+        for (const n of composeBar(name, depth, song.bar)) { const at = song.at + n.step * step; if (at > ctx.currentTime) soundNote(ctx, song.bus, n, at, n.steps * step); }
+        song.bar++; song.at += STEPS * step;
+      }
+    },
+  };
+}
+
+return { soundNote, makeBus, makeMusic };
 })();
 const {  } = (() => {
 
@@ -3964,12 +4093,12 @@ function banner(text, sub = '') {
   small.textContent = sub; b.replaceChildren(text, small); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
 }
 function run(art) {
-  const canvas = document.getElementById('game'), fade = document.getElementById('fade'), renderer = makeRenderer(canvas, art), hud = makeHud(renderer), sound = makeSound();
+  const canvas = document.getElementById('game'), fade = document.getElementById('fade'), renderer = makeRenderer(canvas, art), hud = makeHud(renderer), sound = makeSound(), music = makeMusic();
   const store = makeStore(window.localStorage, (message) => banner(message));
   let profile = store.loadProfile(), world, effects = makeEffects(), paused = false, mouse = null, keys = {}, clock = 0, rest = 0, last = null, endT = 0, saveT = 0, unlocked = [];
   const newSeed = () => Math.random() * 1e9 | 0, playing = () => world.mode === 'play' || world.mode === 'evolving';
   const keep = (next) => { if (next === profile) return; profile = next; store.saveProfile(profile); };
-  const applySettings = () => { sound.setVolume(profile.settings.volume); renderer.usePalette(profile.settings.palette); };
+  const applySettings = () => { sound.setVolume(profile.settings.volume); music.setVolume(profile.settings.music); renderer.usePalette(profile.settings.palette); };
   const enter = (next) => { world = next; effects = makeEffects(); paused = false; keys = {}; endT = 0; saveT = 0; fade.classList.remove('on'); };
   const announce = () => banner(`${nameOf(world.habitat)} ${world.level}구역 ${HABITATS[world.habitat].zones[world.level - 1]}`, world.debuff ? `${world.debuff.name} ${world.debuff.text}` : '');
   const save = () => { if (playing()) { store.saveRun(world); saveT = 0; } };
@@ -4033,6 +4162,7 @@ function run(art) {
     const dt = last === null ? 0 : Math.min(MAX_FRAME, (now - last) / 1000);
     last = now;
     advance(dt); renderer.draw(world, effects, clock, paused ? 0 : dt, rest / TICK); hud(world, clock);
+    const inMenu = world.mode === 'menu'; music.tick(sound.context(), inMenu ? 'menu' : world.habitat, inMenu ? 1 : world.level, paused || world.mode === 'dead');
     requestAnimationFrame(frame);
   }
   applySettings(); toMenu();
