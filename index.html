@@ -1146,7 +1146,7 @@ const GAITS = {
   barracuda: { freq: 2.6, burst: 0.55, glide: 0.35, wave: 0.55 },
   shark: { freq: 1.4, burst: 2.2, glide: 1, wave: 0.6 },
   ghostshark: { freq: 1.1, burst: 1.4, glide: 0.7 },
-  angler: { freq: 1.2, burst: 1, glide: 0.5 },
+  angler: { freq: 0.8, burst: 1.3, glide: 2.4 },                  // 거의 떠 있다
   gulper: { freq: 1.2, burst: 1.6, glide: 0.4, wave: 1 },
   moray: { freq: 1.4, burst: 1.4, glide: 0.3, wave: 1 },
   ray: { freq: 0.9, burst: 1.5, glide: 0.8 },
@@ -2189,9 +2189,6 @@ const dragonTail = (img, axis, from, half) => repaint(img, (x, y, was) => {
   if (d < 1.1) return y % 6 < 4 ? '#01ffff' : '#0a5a9a';
   return d > w - 1 ? '#3262b6' : d < w * 0.55 ? '#2c4761' : '#142156';
 });
-/** 아귀 머리 위의 등불은 따로 흔들리므로, 있던 자리를 옆 색으로 메운다 */
-const lure = (x, y) => y >= 15 && y <= 25 && Math.abs(x + 0.5 - 24) < 4.6;
-const withoutLure = (img) => repaint(img, (x, y, was) => (lure(x, y) ? '#772d64' : was));
 /** 은빛 물고기의 등지느러미도 가는 날 한 줄이다 */
 const cleanBack = (img) => repaint(img, (x, y, was) => (y >= 13 && y <= 34 && (x === 15 || x === 16) ? (y < 27 ? '#4779ab' : '#9be5fd') : was));
 
@@ -2214,12 +2211,9 @@ const FISH = {
   // 은빛 물고기: 잔꼬리질. 미끄러지는 동안 가슴지느러미를 잘게 떨며 자세를 잡는다
   silverfish: { art: 46, axis: 16, spine: { pivot: 15, tail: 38, start: 0.28, swing: 0.95, wave: 0.7, yaw: 0.08 }, prepare: (img) => bladeTail(cleanBack(img), 16, 37, 1.6, ['#5cb7ea', '#4779ab']),
     fins: [{ cut: (d, y) => y >= 14 && y <= 21 && d > 5.4, at: [5.5, 16], move: (a, side, t) => [0.7 * a.power + 0.45 * (1 - a.power) * Math.sin(t * 13 + a.seed * 9 + side * 1.57) - inside(a, side) * 0.7] }] },
-  // 아귀: 둥근 몸은 휘지 않는다. 짧은 지느러미를 번갈아 젓고 꼬리는 느리게 밀며 등불을 흔든다
-  angler: { art: 44, axis: 24, spine: { pivot: 18, tail: 38, start: 0.66, swing: 1, wave: 0.3, yaw: 0.04 }, prepare: (img) => bladeTail(withoutLure(img), 24, 38, 1.7, ['#6b2560', '#501848']),
-    fins: [{ cut: (d, y) => y >= 28 && y <= 34 && d > 12.4, at: [12, 30], move: (a, side) => rowing(a.beat + side * 1.57, 0.55 * a.power + 0.1, 0.35) }], over: { cut: lure, swing: (t, a) => [Math.round(1.6 * Math.sin(t * 1.9 + a.seed * 9)), Math.round(Math.sin(t * 1.3 + a.seed * 5))] } },
   // 장어와 곰치: 지느러미 없이 온몸이 물결친다. 풍선장어는 채찍처럼 뒤만, 곰치는 머리부터 굵게
   gulper: { art: 70, axis: 15.5, spine: { pivot: 14, tail: 70, start: 0.24, swing: 0.85, wave: 1.15, yaw: 0.06 } },
-  moray: { art: 62, axis: 32, spine: { pivot: 14, tail: 62, start: 0.1, swing: 0.8, wave: 1, yaw: 0.2 } },
+  moray: { art: 62, axis: 32, spine: { pivot: 14, tail: 62, start: 0.1, swing: 0.8, wave: 1, yaw: 0.2 }, prepare: (img) => cut(img, (x, y) => y < 40 || Math.abs(x + 0.5 - 32) <= 8 * Math.sqrt(Math.max(0, 1 - (y - 40) / 21)) + 0.4) },   // 꼬리는 뾰족하게
 
   // 송곳니어: 길고 센 꼬리질에 가슴지느러미를 반 박자로 젓는다
   fang: { art: 46, axis: 24, spine: { pivot: 15, tail: 38, start: 0.28, swing: 0.85, wave: 0.7, yaw: 0.1 }, prepare: (img) => bladeTail(img, 24, 37, 1.7, ['#3459af', '#1c1a6b']),
@@ -2248,7 +2242,7 @@ const FISH = {
 function swimmer(img, def) {
   const { axis } = def, fins = def.fins ?? [], pairs = fins.map((f) => ({ ...f, pair: finPair(img, axis, f.cut, f.at) }));
   const whole = withoutFins(img, axis, fins), body = def.prepare ? def.prepare(whole) : whole, from = def.fluke?.from ?? Infinity;
-  const skin = spineSkin(cut(body, (x, y) => y < from), axis), fluke = def.fluke && cut(body, (x, y) => y >= from - 1), top = def.over && cut(img, def.over.cut);
+  const skin = spineSkin(cut(body, (x, y) => y < from), axis), fluke = def.fluke && cut(body, (x, y) => y >= from - 1);
   const spine = { ...def.spine, rows: img.height };
   return { art: def.art, draw(g, t, a) {
     const joints = fishSpine(a, spine);
@@ -2258,7 +2252,6 @@ function swimmer(img, def) {
       g.save(); g.translate(j.x, j.y); g.rotate(j.a); g.scale(1 - 0.12 * a.power * k, 1 - 0.55 * a.power * k); g.drawImage(fluke, -px, -py); g.restore();
     }
     drawSkin(g, skin, joints, def.ripple?.(a) ?? null);
-    if (top) { const [dx, dy] = def.over.swing(t, a), j = joints[20]; g.drawImage(top, Math.round(j.x - axis + dx), Math.round(j.y - 20 + dy)); }
   } };
 }
 /** 그림이 있는 종만 만든다 */
@@ -2424,6 +2417,73 @@ function buildDrifters(I) {
 
 return { GAP, buildDrifters };
 })();
+const { makeAngler } = (() => {
+// 초롱아귀. 헤엄이 약해 거의 떠 있다가 가끔 느리게 민다. 가슴지느러미 둘은 함께 젓고, 이마에서 뻗은 낚싯대 끝의 등불을 입 앞에서 흔든다.
+// 덮칠 때는 등불을 거두고 아래턱을 내밀며 꼬리를 세게 친다. 머리는 그림을 쓰고 몸 뒤쪽, 지느러미, 낚싯대는 코드로 그린다
+
+const AXIS = 24, ROWS = 62, NECK = 23, STEM = 48;          // 등뼈의 가로 자리, 전체 길이, 몸이 가늘어지기 시작하는 줄, 꼬리지느러미가 붙는 줄
+const SKIN = ['#8a3f73', '#662559', '#4e1546', '#3a0e40', '#2b0839'], RAY = '#a75a87', WEB = '#5e2056';
+const HIP = [11.5, 27];                                     // 가슴지느러미의 관절 [등뼈에서 옆으로, 줄]
+const ROOT = 17, REACH = 23;                                // 낚싯대가 나온 줄과 길이
+
+/** 줄마다의 몸 너비 절반. 둥근 몸이 굵은 꼬리자루로 매끈하게 이어진다 */
+const girth = (y) => (y < STEM ? 3.2 + 12.4 * (0.5 + 0.5 * Math.cos(Math.PI * (y - NECK) / (STEM - NECK))) : Math.max(0.6, 2.2 * (1 - ((y - STEM) / (ROWS - STEM)) ** 2)));
+function paintBody(img) {
+  const [c, g] = pen(AXIS * 2, ROWS), isLure = (x, y) => y >= 15 && y <= 25 && Math.abs(x + 0.5 - AXIS) < 4.6;
+  g.fillStyle = '#772d64'; g.fillRect(AXIS - 5, 14, 10, 12);
+  g.drawImage(cut(img, (x, y) => y < NECK + 3 && !isLure(x, y)), 0, 0);
+  for (let y = NECK; y < ROWS; y++) for (let x = 0; x < AXIS * 2; x++) {
+    const d = Math.abs(x + 0.5 - AXIS), w = girth(y), k = d / w;
+    if (d > w || (y < NECK + 3 && !isLure(x, y))) continue;
+    const back = (y - NECK) / (STEM - NECK), shade = y >= STEM ? (d < 1 ? 1 : 3) : Math.min(4, Math.floor(k * 3.4 + Math.min(1, back) * 1.3 + ((x + y) % 2) * 0.35));
+    g.fillStyle = d < 0.8 && y > 37 && y < STEM + 6 ? RAY : SKIN[shade]; g.fillRect(x, y, 1, 1);     // 뒤로 물러난 등지느러미는 위에서 보면 가는 줄이다
+  }
+  return c;
+}
+/** 부채 모양 가슴지느러미. 오른쪽 것을 그리고 왼쪽은 뒤집는다 */
+function paintFin(side) {
+  const [c, g] = pen(AXIS * 2, ROWS), px = AXIS + side * HIP[0], py = HIP[1];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < AXIS * 2; x++) {
+    const dx = (x + 0.5 - px) * side, dy = y + 0.5 - py, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    if (r <= 3) { g.fillStyle = SKIN[3]; g.fillRect(x, y, 1, 1); continue; }
+    if (a < -0.05 || a > 1.35 || r > 11.5 - (Math.floor(a * 7) % 2) * 1.4) continue;
+    g.fillStyle = Math.floor(a * 7) % 2 ? WEB : RAY; g.fillRect(x, y, 1, 1);
+  }
+  return { side, img: c, px };
+}
+/** 아래턱: 입을 두르는 바깥 초승달 */
+const isJaw = (x, y) => y <= 4 + ((x + 0.5 - AXIS) / 11.5) ** 2 * 5 && y < 13;
+
+function makeAngler(img) {
+  const body = paintBody(img), skin = spineSkin(body, AXIS), fins = [-1, 1].map(paintFin), jaw = cut(body, isJaw), gape = cut(body, isJaw), gg = gape.getContext('2d');
+  gg.globalCompositeOperation = 'source-in'; gg.fillStyle = '#12021a'; gg.fillRect(0, 0, gape.width, gape.height);
+  const spine = { rows: ROWS, pivot: 18, tail: STEM, start: 0.46, swing: 0.95, wave: 0.32, yaw: 0.05 };
+  return { art: 56, draw(g, t, a) {
+    const snap = a.snap ?? 0, power = a.power * (0.5 + 0.5 * snap), joints = fishSpine({ ...a, power }, spine), nose = joints[8];
+    const idle = 0.13 * (1 - a.power) * Math.sin(t * 2.6 + a.seed * 9);                              // 떠 있을 때도 자세를 잡느라 살살 젓는다
+    for (const f of fins) {
+      const [fold, span] = rowing(a.beat, 0.5 * a.power, 0.45 * a.power);
+      drawFin(g, f.img, joints[HIP[1]], AXIS, f.px, HIP[1], f.side * (fold + idle - inside(a, f.side) * 0.45), span);
+    }
+    drawSkin(g, skin, joints);
+    const open = Math.round(snap * 4), x = Math.round(nose.x) - AXIS, y = Math.round(nose.y) - 8;
+    if (open > 0) {
+      for (let i = 0; i < open; i++) g.drawImage(gape, x, y - i);
+      g.drawImage(jaw, x, y - open); g.fillStyle = '#f8fcfa';
+      for (const d of [-9, -5, -1, 3, 7]) g.fillRect(x + AXIS + d, y - open + Math.floor(5 + (d / 11.5) ** 2 * 5), 1, 2);
+    }
+    // 낚싯대: 이마에서 앞으로 휘어 나가 등불이 뒤늦게 따라 흔들린다
+    const twitch = Math.sin(t * 0.8 + a.seed * 7) > 0.35 ? Math.sin(t * 11) * 1.3 : 0, swing = 4 * Math.sin(t * 1.2 + a.seed * 9) + twitch - a.bend * 6, long = REACH * (1 - 0.62 * snap);
+    const base = joints[ROOT], at = (u) => [base.x + swing * u * u, base.y - long * u + 2 * Math.sin(u * Math.PI) * (1 - snap)];
+    for (let i = 0; i < 6; i++) pixelLine(g, ...at(i / 6), ...at((i + 1) / 6), i < 2 ? '#8a3f73' : '#c98a4a');
+    const [lx, ly] = at(1).map(Math.round), glow = Math.sin(t * 2.3 + a.seed * 5) > -0.3;
+    g.fillStyle = '#e0a010'; g.fillRect(lx - 2, ly - 1, 5, 3); g.fillRect(lx - 1, ly - 2, 3, 5);
+    g.fillStyle = glow ? '#fff7a0' : '#f4d500'; g.fillRect(lx - 1, ly - 1, 3, 3);
+  } };
+}
+
+return { makeAngler };
+})();
 const { TURNED, buildSprites } = (() => {
 
 /** 돌린 그림을 담는 도화지의 한 변 */
@@ -2437,7 +2497,7 @@ const pair = (img, keep, px, py, mirror) => [limb(img, keep, px, py), limb(img, 
 /** 종마다 art(그림 길이 픽셀)와 draw(g, t, a). a: seed, effort, flick, puff, snap */
 function buildSprites(art) {
   const I = Object.fromEntries(Object.entries(art).map(([k, img]) => [k, peel(img)])), S = {};
-  Object.assign(S, buildSwimmers(I), buildDrifters(I)); drawParts(S, I);
+  Object.assign(S, buildSwimmers(I), buildDrifters(I), { angler: makeAngler(I.angler) }); drawParts(S, I);
   // 조각을 움직여 모으고 방향대로 돌린 다음, 마지막에 테두리를 두른다. under 는 더듬이처럼 테두리 없이 뒤에 까는 가는 선,
   // limbs 는 마디 있는 다리처럼 몸 밑에 깔고 함께 테두리를 두르는 선
   const thin = (g, angle) => {                                    // 점 (x, y)를 돌려서 선을 긋는 붓
