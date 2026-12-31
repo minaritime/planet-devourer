@@ -141,7 +141,7 @@ const HABITATS = {
     debuff: { name: '열 과부하', text: '받는 피해 +20%', damage: 1.2 } },
   ice: { name: '빙하', color: '#8fd0ee', ground: '#a9cfe6', dark: null, weather: 'blizzard',
     zones: ['설원 가장자리', '얼어붙은 호수', '얼음 동굴', '눈보라 협곡', '영구동토층', '태고의 빙하'],
-    hazards: counts({ ice: [6, 12, 8, 7, 8, 9], chill: [4, 4, 7, 8, 10, 10] }),
+    hazards: counts({ ice: [6, 12, 8, 7, 8, 9], chill: [2, 2, 3, 4, 5, 5], frost: [3, 4, 5, 5, 6, 7] }),
     debuff: { name: '냉기 경직', text: '이동 속도 -15%', speed: 0.85 } },
   swamp: { name: '독성 늪지', color: '#7fb83a', ground: '#5d7038', dark: null, weather: null,
     zones: ['습지', '독버섯 숲', '오염 연못', '썩은 숲', '맹독 수렁', '부패의 심장'],
@@ -248,6 +248,53 @@ const debuffOf = (run, zone) => (run.route[zone] === run.origin ? null : HABITAT
 
 return { ZONES, chaosRoute, makeRun, debuffOf };
 })();
+const { kindOf, eatsOf, resistOf, fliesOf, regenOf, SPECIALS, specialOf } = (() => {
+// 종마다의 특성: 무리(식성에 쓰는 갈래), 먹는 갈래, 지형 내성, 날아다님, 재생, 특수 공격. species.js 가 이름과 모양으로 골라 붙인다
+const KIND_OF = { cell: '미생물', worm: '벌레', bug: '곤충', spider: '거미', fish: '물고기', ray: '물고기', crab: '갑각', scorpion: '갑각', serpent: '긴몸', tentacle: '연체', jelly: '연체', beast: '짐승', lizard: '파충', frog: '파충', bird: '날짐승', blob: '점액', golem: '암석', dragon: '용' };
+/** 모양만으로는 알 수 없는 갈래 */
+const KIND_BY_NAME = [[/새우|갑각수|등각류|현무암충/, '갑각'], [/정령|버섯령|망령/, '정령'], [/덩굴/, '식물'], [/도깨비|불완전 실험체/, '짐승'], [/박쥐/, '날짐승'], [/세포|세균/, '미생물']];
+const EATS = {
+  미생물: ['미생물', '점액'], 벌레: ['미생물'], 곤충: ['미생물', '벌레', '곤충', '점액'], 거미: ['곤충', '벌레', '짐승', '날짐승', '파충', '점액', '갑각', '정령'],
+  물고기: ['미생물', '벌레', '물고기', '갑각', '연체'], 갑각: ['미생물', '벌레', '연체', '물고기', '점액', '곤충'], 긴몸: ['물고기', '갑각', '벌레', '짐승', '파충', '곤충', '점액', '정령'],
+  연체: ['미생물', '물고기', '갑각', '벌레', '짐승', '점액'], 짐승: ['짐승', '물고기', '파충', '곤충', '벌레', '갑각', '날짐승', '점액', '미생물', '긴몸', '정령'], 파충: ['곤충', '벌레', '파충', '짐승', '점액', '물고기', '날짐승'],
+  날짐승: ['곤충', '벌레'], 점액: ['미생물', '벌레', '곤충', '점액'], 암석: [], 정령: ['정령'], 식물: ['곤충', '벌레', '짐승', '파충', '점액'],
+  용: ['짐승', '물고기', '파충', '갑각', '날짐승', '연체', '점액', '벌레', '긴몸', '정령'],
+};
+const GRAZE = ['미생물'];                       // 중립형은 사냥하지 않고 미생물만 훑어 먹는다
+const kindOf = (name, shape) => KIND_BY_NAME.find(([re]) => re.test(name))?.[1] ?? KIND_OF[shape];
+const eatsOf = (name, shape, ai) => (ai === 'neutral' ? GRAZE : EATS[kindOf(name, shape)]);
+
+/** 서식지마다 어떤 지형에 누가 끄떡없는지 */
+const RESIST = {
+  sea: [[/심연|태고|해구|심해|초롱|유령상어/, ['vent']]],
+  volcano: [[/용암|마그마|화염|불꽃|잿불|지핵|지옥/, ['lava', 'eruption']]],
+  ice: [[/빙|서리|얼음|냉기|극한|수정|눈꽃|눈결정|눈보라|바다표범/, ['ice', 'chill', 'frost']]],
+  swamp: [[/독|부패|오염|포자|기생/, ['poison', 'gas']], [/개구리|두꺼비|거머리|올챙이|악어|뱀|민달팽이|촉수충|덩굴|골렘/, ['mud']]],
+  lab: [[/강화|중장갑|프로토콜|완성형|격리체/, ['shock']], [/세포|산성|슬라임|아메바|폐기|부패|미생물|세균|융합/, ['leak']]],
+};
+const resistOf = (habitat, name) => RESIST[habitat].flatMap(([re, kinds]) => (re.test(name) ? kinds : []));
+const FLYING = new Set(['bird', 'dragon']);
+const fliesOf = (name, shape) => FLYING.has(shape) || /날벌레|정령|망령/.test(name);
+
+/** 상처가 아물고, 기절과 감속에서 두 배 빨리 풀려난다. 1초에 최대 체력의 비율 */
+const REGEN = /재생|부패의 수호자|식인 덩굴|갑각 거머리/;
+const regenOf = (name) => (REGEN.test(name) ? 0.05 : 0);
+
+/**
+ * 대형 생물(D, E)의 특수 공격. 모두 예고(warn) 뒤에 나온다. near·far 는 쓰기 시작하는 거리, damage 는 최대 HP 비율
+ * slam 둘레를 내려친다(몸 둘레에서 radius), rush 예고한 줄을 따라 내달린다, volley 잇달아 쏜다
+ */
+const SPECIALS = {
+  slam: { warn: 0.85, near: 0, far: 66, radius: 62, cooldown: 7, damage: 0.12 },
+  rush: { warn: 0.8, near: 66, far: 112, length: 118, speed: 2, cooldown: 8, lock: 0.6 },
+  volley: { warn: 0.6, near: 40, far: 130, shots: 3, gap: 0.22, cooldown: 7 },
+};
+const BY_AI = { territory: 'slam', chase: 'rush', ranged: 'volley' };
+const FIRST_SPECIAL = 2;                        // 1구역은 배우는 곳이라 없다. 매복형의 덮치기와 무리형의 떼 사냥은 그 자체가 특수 공격이다
+const specialOf = (level, slot, ai) => (level >= FIRST_SPECIAL && 'DE'.includes(slot) ? BY_AI[ai] ?? null : null);
+
+return { kindOf, eatsOf, resistOf, fliesOf, regenOf, SPECIALS, specialOf };
+})();
 const { SPECIES, speciesIn } = (() => {
 
 // 생물 150종. 줄마다 A~E 다섯 종: 이름/성향/임시 모양/색[/그림 이름]
@@ -300,11 +347,11 @@ const XPS = [[2, 4, 7, 10, 14], [4, 8, 14, 20, 28], [7, 14, 25, 35, 49], [11, 22
 /** count 는 기획서(25, 15, 10, 5, 3)보다 많다. 황량하다는 의견으로 작은 것 위주로 늘렸다(12/30) */
 /** detect 는 화면 위아래로 보이는 거리(135)보다 짧게 둔다. 화면 밖에서 들키지 않게 하려는 것이다 */
 const SLOTS = [
-  { slot: 'A', count: 42, min: 20, respawn: 2, heal: 0.02, radius: 1, diet: [], speed: 20, turn: 3.6, detect: 70 },
-  { slot: 'B', count: 26, min: 10, respawn: 4, heal: 0.03, radius: 0.8, diet: ['A'], speed: 25, turn: 4.4, detect: 85 },
-  { slot: 'C', count: 16, min: 5, respawn: 6, heal: 0.05, radius: 0.8, diet: ['A', 'B'], speed: 33, turn: 4.6, detect: 108 },
-  { slot: 'D', count: 7, min: 2, respawn: 10, heal: 0.07, radius: 0.8, diet: ['B', 'C'], speed: 23, turn: 3.6, detect: 114 },
-  { slot: 'E', count: 4, min: 1, respawn: 15, heal: 0.09, radius: 0.85, diet: ['B', 'C', 'D'], speed: 21, turn: 3.4, detect: 120 },
+  { slot: 'A', count: 42, min: 20, respawn: 2, heal: 0.02, radius: 1, speed: 20, turn: 3.6, detect: 70 },
+  { slot: 'B', count: 26, min: 10, respawn: 4, heal: 0.03, radius: 0.8, speed: 25, turn: 4.4, detect: 85 },
+  { slot: 'C', count: 16, min: 5, respawn: 6, heal: 0.05, radius: 0.8, speed: 33, turn: 4.6, detect: 108 },
+  { slot: 'D', count: 7, min: 2, respawn: 10, heal: 0.07, radius: 0.8, speed: 23, turn: 3.6, detect: 114 },
+  { slot: 'E', count: 4, min: 1, respawn: 15, heal: 0.09, radius: 0.85, speed: 21, turn: 3.4, detect: 120 },
 ];
 /**
  * 성향마다 달아나는 속도(flee)와 덤비는 속도(attack). 그 구역 플레이어 속도를 1로 본 비율이다.
@@ -318,13 +365,15 @@ const SIDEWAYS = new Set(['crab']);
 /** 종마다 조금씩 다른 값. 없으면 자리와 성향의 기본값 */
 const TWEAK = { 플랑크톤: { flee: 0.21, speed: 16, detect: 40, radius: 1.1 }, 유령새우: { flicks: true, flee: 0.6 }, '작은 게': { speed: 22 } };
 
-function parse(habitat, level, text, i) {
+function parse(habitat, level, zone, i) {
   const pace = STAGES[level - 1].speed;
-  const [raw, nature, shape, color, art] = text.split('/'), name = raw.replaceAll('_', ' '), slot = SLOTS[i], n = NATURE[nature];
-  const id = `${habitat}${level}${slot.slot}`, diet = slot.diet.map((s) => `${habitat}${level}${s}`);
-  return [id, { ...slot, id, habitat, level, name, ai: n.ai, shape, color, art: art ?? null, size: SIZES[level - 1][i], xp: XPS[level - 1][i], diet, fleeSpeed: pace * (TWEAK[name]?.flee ?? n.flee), attackSpeed: pace * (n.attack ?? 0), sideways: SIDEWAYS.has(shape), ...TWEAK[name] }];
+  const [raw, nature, shape, color, art] = zone[i].split('/'), name = raw.replaceAll('_', ' '), slot = SLOTS[i], n = NATURE[nature];
+  const id = `${habitat}${level}${slot.slot}`, eats = eatsOf(name, shape, n.ai), special = specialOf(level, slot.slot, n.ai);
+  // 같은 구역에서 나보다 작고, 내가 먹는 갈래인 종만 먹이가 된다
+  const diet = zone.slice(0, i).flatMap((other, k) => { const [raw2, , shape2] = other.split('/'); return eats.includes(kindOf(raw2.replaceAll('_', ' '), shape2)) ? [`${habitat}${level}${SLOTS[k].slot}`] : []; });
+  return [id, { ...slot, id, habitat, level, name, ai: n.ai, kind: kindOf(name, shape), special, pace, resist: resistOf(habitat, name), flies: fliesOf(name, shape), regen: regenOf(name), shape, color, art: art ?? null, size: SIZES[level - 1][i], xp: XPS[level - 1][i], diet, fleeSpeed: pace * (TWEAK[name]?.flee ?? n.flee), attackSpeed: pace * (n.attack ?? 0), sideways: SIDEWAYS.has(shape), ...TWEAK[name] }];
 }
-const SPECIES = Object.fromEntries(Object.entries(TABLE).flatMap(([habitat, zones]) => zones.flatMap((line, z) => line.split(' ').map((s, i) => parse(habitat, z + 1, s, i)))));
+const SPECIES = Object.fromEntries(Object.entries(TABLE).flatMap(([habitat, zones]) => zones.flatMap((line, z) => line.split(' ').map((s, i, zone) => parse(habitat, z + 1, zone, i)))));
 const speciesIn = (habitat, level) => 'ABCDE'.split('').map((s) => SPECIES[`${habitat}${level}${s}`]);
 
 return { SPECIES, speciesIn };
@@ -339,6 +388,7 @@ const HAZARDS = {
   lava: { type: 'pool', name: '용암', radius: 40, damage: 0.05, every: 2, color: '#ff5a1f' },
   ice: { type: 'pool', name: '빙판', radius: 66, slippery: true, color: '#d8f6ff' },
   chill: { type: 'pool', name: '냉기', radius: 50, slow: 0.7, color: '#79a8ff' },
+  frost: { type: 'burst', name: '냉기 분출', period: 7, warn: 1.2, burst: 0.7, radius: 44, chill: 2.5, slow: 0.7, push: 90, color: '#bfe6ff' },
   poison: { type: 'pool', name: '독 웅덩이', radius: 40, poison: true, color: '#8fe03a' },
   mud: { type: 'pool', name: '진흙', radius: 54, slow: 0.7, color: '#6a5232' },
   gas: { type: 'pool', name: '독가스', radius: 52, poison: true, drift: 26, color: '#b6e85a' },
@@ -473,7 +523,7 @@ const ENTRY_CLEAR = 130, EXIT_CLEAR = 110, CLUSTER_GAP = 118, WIDEST = 21, STEP 
 const SHRINKS = new Set(['rock', 'coral', 'tube']);
 const CELL = 16;
 /** 땅 만드는 법이 바뀌면 올린다. 옛 저장은 새 땅의 입구에서 이어진다 */
-const MAP_VERSION = 2;
+const MAP_VERSION = 3;
 
 /** 바닥, 막힌 장식, 위험 지형, 입구와 출구. 안전한 길이 나올 때까지 다시 만든다 */
 function makeMap(seed, habitat, level) {
@@ -714,215 +764,6 @@ function sizeOf(stage, xp) {
 
 return { BODY_LENGTH, relation, sizeOf };
 })();
-const { radiusOf, canGrow, makeNpc, calmDown, stepNpc } = (() => {
-
-const radiusOf = (n, scale) => n.size * scale * SPECIES[n.kind].radius;
-const canGrow = (n) => Math.min(SPECIES[n.kind].size * NPC_GROWTH_MAX, n.size + SPECIES[n.kind].size * NPC_GROWTH);
-const BUSY = new Set(['warn', 'charge', 'lunge', 'rest']), QUICK = new Set(['flee', 'charge', 'lunge', 'chase']);
-
-function makeNpc(kind, x, y, r, id) {
-  const seed = r();
-  return {
-    ...newSwim(seed), id, kind, x, y, home: { x, y }, a: r() * TAU, v: 0, size: SPECIES[kind].size, alive: true, seed,
-    mode: 'wander', modeT: 0, thinkT: r() * AI.thinkRate, goal: null, goalT: 0, target: null, threat: null, lungeA: 0, shootCd: r() * AI.shootCooldown,
-    hunger: r() * AI.hungerMax, flick: 0, flickCd: 0, puff: 0, snap: 0, effort: 0.5, pushX: 0, pushY: 0, stunT: 0, slowT: 0, slowK: 1,
-  };
-}
-const setMode = (n, mode, time = 0) => { n.mode = mode; n.modeT = time; };
-function calmDown(n) { setMode(n, 'rest', AI.restTime); }
-
-function findThreat(n, def, world) {
-  const p = world.player;
-  let best = null, bestD = def.detect * world.sense;
-  if (p.active && relation(p.size, n.size) === 'prey') { const d = dist(n, p) - p.size * world.scale; if (d < bestD) { best = p; bestD = d; } }
-  for (const o of world.npcs) {
-    if (!o.alive || o === n || o.size <= n.size || !SPECIES[o.kind].diet.includes(n.kind)) continue;
-    const d = dist(n, o) + 45;                           // 다른 생물은 더 가까이 와야 달아난다
-    if (d < bestD) { best = o; bestD = d; }
-  }
-  return best;
-}
-function findPrey(n, def, world) {
-  let best = null, bestD = def.detect * world.sense;
-  for (const o of world.npcs) {
-    if (!o.alive || o.size >= n.size || !def.diet.includes(o.kind)) continue;
-    const d = dist(n, o);
-    if (d < bestD) { best = o; bestD = d; }
-  }
-  return best;
-}
-/** 성향마다 플레이어에게 덤비기 시작하는 조건. 덤볐으면 true */
-const PROVOKED = {
-  neutral: () => false, flee: () => false,
-  territory: (n, def, world, d) => dist(world.player, n.home) < AI.homeRadius && d < def.detect && (setMode(n, 'warn', AI.warnTime), true),
-  chase: (n, def, world, d) => d < def.detect && (setMode(n, 'warn', AI.noticeTime), true),
-  ambush: (n, def, world, d) => d < AI.lungeRange + radiusOf(n, world.scale) + world.player.size * world.scale && (setMode(n, 'warn', AI.warnTime), true),
-  pack(n, def, world, d) {
-    if (d >= def.detect) return false;
-    for (const o of world.npcs) if (o.kind === n.kind && !BUSY.has(o.mode) && o.size > world.player.size && o.mode !== 'chase' && dist(o, n) < AI.packReach) setMode(o, 'warn', AI.noticeTime);
-    return true;
-  },
-  ranged(n, def, world, d) {
-    if (d >= AI.shootRange) return false;
-    if (n.shootCd <= 0) setMode(n, 'warn', AI.warnTime); else setMode(n, 'kite', 0.4);
-    return true;
-  },
-};
-/** 벽 너머나 배 안에 숨은 플레이어는 보지 못한다. 코앞이면 들킨다 */
-const sees = (n, world, d) => d < 45 || (!isHiddenBy(world.map, n, world.player) && (hullAt(world.map.ship, world.player.x, world.player.y) !== 'in' || hullAt(world.map.ship, n.x, n.y) === 'in'));
-/** 0.13초마다 한 번 무엇을 할지 정한다 */
-function think(n, def, world) {
-  if (BUSY.has(n.mode)) return;
-  const p = world.player;
-  n.threat = findThreat(n, def, world);
-  if (n.threat) {
-    if (n.mode !== 'flee' && def.flicks && n.flickCd <= 0) { n.flick = 0.32; n.flickCd = 5; }
-    setMode(n, 'flee', 0.8);
-    return;
-  }
-  const mayAttack = p.active && p.size < n.size && relation(p.size, n.size) !== 'equal' && p.invincible <= 0, d = dist(p, n);
-  if (n.mode === 'chase') { if (n.modeT <= 0 || !mayAttack || d > def.detect * AI.giveUp || !sees(n, world, d)) setMode(n, 'rest', AI.huntRest); return; }
-  if (mayAttack && d < AI.shootRange * 1.5 && sees(n, world, d) && PROVOKED[def.ai](n, def, world, d / world.sense)) return;
-  if (n.mode === 'flee' && n.modeT > 0) return;
-  if (n.mode === 'hunt' && n.modeT > 0 && n.target?.alive) return;
-  if (n.hunger <= 0) {
-    n.target = findPrey(n, def, world);
-    if (n.target) { setMode(n, 'hunt', AI.chaseTime); return; }
-  }
-  setMode(n, 'wander');
-}
-function wanderGoal(n, def, world) {
-  if (n.goal && dist(n, n.goal) > 14 && n.goalT > 0) return n.goal;
-  const settled = def.ai === 'territory' || def.ai === 'ambush', reach = settled ? AI.homeRadius * 0.6 : 170, a = world.random() * TAU, d = reach * (0.3 + 0.7 * world.random());
-  let from = settled ? n.home : n;
-  if (def.ai === 'pack') {                               // 무리의 가운데 둘레에서 함께 다닌다
-    const mates = world.npcs.filter((o) => o.kind === n.kind);
-    from = { x: mates.reduce((s, o) => s + o.x, 0) / mates.length, y: mates.reduce((s, o) => s + o.y, 0) / mates.length };
-  }
-  const k = def.ai === 'pack' ? 0.6 : 1;
-  n.goalT = def.ai === 'ambush' ? 14 : 6;
-  n.goal = { x: Math.max(50, Math.min(world.map.w - 50, from.x + Math.cos(a) * d * k)), y: Math.max(50, Math.min(world.map.h - 50, from.y + Math.sin(a) * d * k)) };
-  return n.goal;
-}
-function fleeAngle(n, world) {
-  let ax = n.x - n.threat.x, ay = n.y - n.threat.y;
-  const d = Math.hypot(ax, ay) || 1, m = 90, { w, h } = world.map;
-  ax /= d; ay /= d;                                      // 벽에 몰리면 옆으로 빠진다
-  if (n.x < m) ax += (m - n.x) / m * 1.4; if (n.x > w - m) ax -= (n.x - w + m) / m * 1.4;
-  if (n.y < m) ay += (m - n.y) / m * 1.4; if (n.y > h - m) ay -= (n.y - h + m) / m * 1.4;
-  return Math.atan2(ay, ax);
-}
-/** 지금 할 일에 맞는 방향과 빠르기 */
-function intent(n, def, world) {
-  const p = world.player, to = (o) => Math.atan2(o.y - n.y, o.x - n.x);
-  switch (n.mode) {
-    case 'flee': if (n.threat) return [fleeAngle(n, world), def.fleeSpeed]; break;
-    case 'warn':                                         // 매복형은 예고 중간에 덮칠 방향을 굳힌다. 그 뒤 옆으로 비키면 빗나간다
-      if (def.ai !== 'ambush') return [to(p), 0];
-      if (n.modeT > AI.aimLock) n.lungeA = to(p);
-      return [n.lungeA, 0];
-    case 'charge': case 'chase': return [to(p), def.attackSpeed];
-    case 'lunge': return [n.lungeA, def.attackSpeed];
-    case 'rest': return [to(n.home), dist(n, n.home) > 20 ? def.speed * 0.6 : 0];
-    case 'kite': { const d = dist(p, n); return d < AI.shootKeep ? [to(p) + Math.PI, def.attackSpeed] : [to(p), d > AI.shootKeep * 1.3 ? def.speed : 0]; }
-    case 'hunt': if (n.target?.alive) return [to(n.target), Math.max(def.speed * 1.7, 44)]; break;
-    default:
-  }
-  const goal = wanderGoal(n, def, world);
-  return [to(goal), dist(n, goal) < 16 ? 0 : def.speed];
-}
-/** 예고가 끝나면 성향마다 다르게 덤빈다. 원거리형이 쏠 때는 fire 를 부른다 */
-function strike(n, def, world, fire) {
-  const p = world.player;
-  if (!p.active) { calmDown(n); return; }
-  if (def.ai === 'ambush') { setMode(n, 'lunge', AI.lungeTime); return; }
-  if (def.ai === 'ranged') { n.shootCd = AI.shootCooldown; fire(n); setMode(n, 'kite', 0.6); return; }
-  if (def.ai === 'chase' || def.ai === 'pack') { setMode(n, 'chase', AI.huntTime); return; }
-  setMode(n, 'charge', AI.chargeTime);
-}
-function updateMode(n, def, world, dt, fire) {
-  n.modeT -= dt; n.goalT -= dt; n.hunger -= dt; n.flickCd -= dt; n.shootCd -= dt; n.flick = Math.max(0, n.flick - dt); n.slowT = Math.max(0, n.slowT - dt);
-  const p = world.player;
-  if (n.mode === 'warn' && n.modeT <= 0) strike(n, def, world, fire);
-  if (n.mode === 'charge' && (n.modeT <= 0 || !p.active || p.size >= n.size || dist(p, n.home) > AI.homeRadius * AI.leash)) calmDown(n);
-  if (n.mode === 'lunge' && n.modeT <= 0) { n.home = { x: n.x, y: n.y }; calmDown(n); }
-  if (n.mode === 'rest' && n.modeT <= 0) setMode(n, 'wander');
-  const alert = n.mode === 'warn' || n.mode === 'charge' || n.mode === 'lunge' ? 1 : 0;
-  n.puff += (alert - n.puff) * Math.min(1, dt * 7);
-  n.snap += (alert - n.snap) * Math.min(1, dt * 9);
-}
-function slide(n, world, dt) {
-  n.x += n.pushX * dt; n.y += n.pushY * dt;
-  n.pushX *= Math.exp(-dt * 5); n.pushY *= Math.exp(-dt * 5);
-  return pushOut(world.map, n, radiusOf(n, world.scale));
-}
-function stepNpc(n, world, dt, fire) {
-  const def = SPECIES[n.kind], gait = gaitFor(def);
-  if (n.stunT > 0) { n.stunT = Math.max(0, n.stunT - dt); n.v = 0; slide(n, world, dt); return; }
-  updateMode(n, def, world, dt, fire);
-  n.thinkT -= dt;
-  if (n.thinkT <= 0) { n.thinkT += AI.thinkRate * (def.ai === 'ambush' ? 0.5 : 1); think(n, def, world); }
-  const [want, raw] = intent(n, def, world), speed = raw * (n.slowT > 0 ? n.slowK : 1);
-  let d = wrapAngle(want - n.a), sign = 1;
-  if (def.sideways && Math.abs(d) > Math.PI / 2) { sign = -1; d = wrapAngle(d + Math.PI); }   // 게는 돌지 않고 반대 옆으로 걷는다
-  const before = n.a;
-  if (speed > 0 || n.mode === 'warn') n.a = turnToward(n.a, n.a + d, def.turn * (QUICK.has(n.mode) ? 1.8 : 1) * dt);
-  const thrust = stepSwim(n, gait, Math.abs(n.v) / def.speed, (n.a - before) / dt, dt);
-  const goal = speed * thrust * sign * (0.35 + 0.65 * Math.max(0, Math.cos(d)));
-  n.v += (goal - n.v) * Math.min(1, dt * (n.mode === 'lunge' ? 14 : 5));
-  n.effort = Math.min(1.4, Math.abs(n.v) / Math.max(1, def.speed) * 0.5 + 0.3);
-  const pulse = def.shape === 'cell' ? 0.4 + 0.6 * Math.max(0, Math.sin(world.t * 5 + n.seed * 9)) : 1;
-  let vx = Math.cos(n.a) * n.v * pulse, vy = Math.sin(n.a) * n.v * pulse;
-  if (n.flick > 0 && n.threat) { const a = Math.atan2(n.y - n.threat.y, n.x - n.threat.x); vx = Math.cos(a) * AI.flickSpeed; vy = Math.sin(a) * AI.flickSpeed; }
-  n.x += vx * dt; n.y += vy * dt;
-  if (slide(n, world, dt) && n.mode === 'wander') n.goalT = Math.min(n.goalT, 0.4);
-}
-
-return { radiusOf, canGrow, makeNpc, calmDown, stepNpc };
-})();
-const { countOf, findSpot, populate, consume, respawn } = (() => {
-
-const SAFE_ENTRY = 130, SAFE_THREAT = 290;
-const PEACEFUL = new Set(['neutral', 'flee']);
-
-/** 좁은 땅에는 그만큼 덜 산다. 나보다 큰 것들은 더 엄하게 줄여 위험이 몰리지 않게 한다 */
-const countOf = (map, def) => Math.max(def.min, Math.round(def.count * ('AB'.includes(def.slot) ? map.room : map.bigRoom)));
-/** 장애물, 위험 지형, 입구와 출구, 플레이어 곁을 피한 자리. 못 찾으면 null */
-function findSpot(world, kind, first = false) {
-  const { map, random, player } = world, def = SPECIES[kind], r = def.size * world.scale * def.radius + 4, big = !PEACEFUL.has(def.ai);
-  for (let i = 0; i < 60; i++) {
-    const p = { x: 45 + random() * (map.w - 90), y: 45 + random() * (map.h - 90) };
-    if (!canReach(map.reach, p) || touchesWall(map, p, r) || (big && hullAt(map.ship, p.x, p.y))) continue;
-    if (map.solids.some((s) => dist(s, p) < s.r + r) || map.hazards.some((v) => dist(v, p) < v.r * 0.8 + r)) continue;
-    if (dist(p, map.entry) < (big ? SAFE_ENTRY + AI.homeRadius : first ? 70 : SAFE_ENTRY) || dist(p, map.exit) < (big ? 170 : 90)) continue;
-    if (!first && player.active && dist(p, player) < SAFE_THREAT) continue;
-    if (def.ai === 'territory' && world.npcs.some((n) => SPECIES[n.kind].ai === 'territory' && dist(n.home, p) < 190)) continue;
-    return p;
-  }
-  return null;
-}
-function add(world, kind, first) {
-  const at = findSpot(world, kind, first);
-  if (at) world.npcs.push(makeNpc(kind, at.x, at.y, world.random, world.nextId++));
-  return !!at;
-}
-function populate(world) {
-  for (const def of speciesIn(world.habitat, world.level)) for (let i = 0; i < countOf(world.map, def); i++) if (!add(world, def.id, true)) world.queue.push({ kind: def.id, at: 0 });
-}
-/** 죽은 생물은 종마다 정한 시간 뒤 다시 태어난다. 너무 적으면 절반만 기다린다. 이미 죽은 것이면 false */
-function consume(world, n) {
-  if (!n.alive) return false;
-  n.alive = false;
-  const def = SPECIES[n.kind], left = world.npcs.filter((o) => o.alive && o.kind === n.kind).length;
-  world.queue.push({ kind: n.kind, at: world.t + def.respawn * (left < def.min ? 0.5 : 1) });
-  return true;
-}
-function respawn(world) {
-  world.queue = world.queue.filter((q) => q.at > world.t || !add(world, q.kind, false));
-}
-
-return { countOf, findSpot, populate, consume, respawn };
-})();
 const { makePlayer, stageOf, artOf, playerRadius, stepPlayer, hurtPlayer, healPlayer, feedPlayer, evolvePlayer, arrivePlayer, healAmount } = (() => {
 
 function makePlayer(origin, at) {
@@ -938,7 +779,7 @@ function tickDown(p, dt) {
   for (const k of ['invincible', 'bite', 'hurt', 'knockT']) p[k] = Math.max(0, p[k] - dt);
   for (const k of ['Q', 'E', 'R']) p.cd[k] = Math.max(0, p.cd[k] - dt);
   for (const k of Object.keys(p.buff)) p.buff[k] = Math.max(0, p.buff[k] - dt);
-  p.dash.t = Math.max(0, p.dash.t - dt);
+  p.dash.t = Math.max(0, p.dash.t - dt); p.chillT = Math.max(0, (p.chillT ?? 0) - dt);
 }
 /** aim: 커서의 월드 좌표(없으면 제자리). ground: 발밑 지형의 효과 { slow, slippery, flowX, flowY } */
 function stepPlayer(p, world, aim, ground, dt) {
@@ -994,12 +835,270 @@ function evolvePlayer(p) {
 }
 /** 새 구역으로: 체력은 가득, 경험치는 0, 대기 시간은 그대로 */
 function arrivePlayer(p, at) {
-  return { ...p, x: at.x, y: at.y, vx: 0, vy: 0, xp: 0, hp: stageOf(p).maxHp, size: stageOf(p).size, active: true, invincible: 1.5, knockT: 0, hurt: 0, poisonT: 0, poolT: {}, feet: undefined,
+  return { ...p, x: at.x, y: at.y, vx: 0, vy: 0, xp: 0, hp: stageOf(p).maxHp, size: stageOf(p).size, active: true, invincible: 1.5, knockT: 0, hurt: 0, poisonT: 0, chillT: 0, poolT: {}, feet: undefined,
     dash: { ...p.dash, t: 0 }, buff: { curtain: 0, whirl: 0, shield: 0 } };
 }
 const healAmount = (skill, strong) => (strong ? UPGRADED.heal : skill.heal);
 
 return { makePlayer, stageOf, artOf, playerRadius, stepPlayer, hurtPlayer, healPlayer, feedPlayer, evolvePlayer, arrivePlayer, healAmount };
+})();
+const { slamReach, startSpecial, release, nextShot } = (() => {
+
+const FROM = new Set(['chase', 'charge', 'kite']);
+const PUSH = 140;
+/** 내려치기가 닿는 거리(몸 가운데에서) */
+const slamReach = (body) => SPECIALS.slam.radius + body;
+
+/** 쓸 만한 거리면 예고를 시작한다. 시작했으면 true */
+function startSpecial(n, def, d) {
+  const s = SPECIALS[def.special];
+  if (!s || (n.specialCd ?? 0) > 0 || !FROM.has(n.mode) || d < s.near || d > s.far) return false;
+  n.mode = 'cast'; n.modeT = s.warn; n.specialCd = s.cooldown;
+  return true;
+}
+function slam(n, body, world, emit) {
+  const p = world.player, reach = slamReach(body);
+  emit('slam', { x: n.x, y: n.y, range: reach });
+  for (const o of world.npcs) if (o !== n && dist(o, n) < reach) { const d = dist(o, n) || 1; o.pushX += (o.x - n.x) / d * PUSH; o.pushY += (o.y - n.y) / d * PUSH; }
+  if (p.active && n.size > p.size && dist(p, n) < reach + playerRadius(p, world.scale) * 0.5 && hurtPlayer(p, world, SPECIALS.slam.damage, n)) emit('hit', { x: p.x, y: p.y });
+}
+/** 예고가 끝난 뒤. fire(n) 은 한 발 쏜다. 다음에 할 mode 와 시간을 돌려주고, 끝났으면 null */
+function release(n, def, body, world, fire, emit) {
+  if (def.special === 'slam') { slam(n, body, world, emit); return null; }
+  if (def.special === 'rush') return ['dash', SPECIALS.rush.length / (SPECIALS.rush.speed * def.pace)];
+  n.left = SPECIALS.volley.shots - 1; fire(n);
+  return ['volley', SPECIALS.volley.gap];
+}
+/** 잇달아 쏘기의 다음 발. 더 쏠 것이 있으면 true */
+function nextShot(n, fire) {
+  if (!(n.left > 0)) return false;
+  n.left--; fire(n); n.modeT = SPECIALS.volley.gap;
+  return true;
+}
+
+return { slamReach, startSpecial, release, nextShot };
+})();
+const { radiusOf, canGrow, makeNpc, harms, calmDown, stepNpc } = (() => {
+
+const radiusOf = (n, scale) => n.size * scale * SPECIES[n.kind].radius;
+const canGrow = (n) => Math.min(SPECIES[n.kind].size * NPC_GROWTH_MAX, n.size + SPECIES[n.kind].size * NPC_GROWTH);
+const BUSY = new Set(['warn', 'charge', 'lunge', 'rest', 'cast', 'dash', 'volley']), QUICK = new Set(['flee', 'charge', 'lunge', 'chase', 'cast']);
+
+function makeNpc(kind, x, y, r, id) {
+  const seed = r();
+  return {
+    ...newSwim(seed), id, kind, x, y, home: { x, y }, a: r() * TAU, v: 0, size: SPECIES[kind].size, alive: true, seed,
+    mode: 'wander', modeT: 0, thinkT: r() * AI.thinkRate, goal: null, goalT: 0, target: null, threat: null, lungeA: 0, shootCd: r() * AI.shootCooldown,
+    hunger: r() * AI.hungerMax, flick: 0, flickCd: 0, puff: 0, snap: 0, effort: 0.5, pushX: 0, pushY: 0, hp: 1, wound: 0, poisonT: 0, poolT: 0, ground: 1, slip: false, dodge: null, specialCd: 0, left: 0, stunT: 0, slowT: 0, slowK: 1,
+  };
+}
+/** 이 종이 그 지형에서 다치는지 */
+function harms(def, kind) {
+  const z = HAZARDS[kind];
+  return !!(z.damage || z.poison) && !def.resist.includes(kind) && !(z.type === 'pool' && def.flies);
+}
+const setMode = (n, mode, time = 0) => { n.mode = mode; n.modeT = time; };
+function calmDown(n) { setMode(n, 'rest', AI.restTime * (SPECIES[n.kind].regen ? 0.5 : 1)); }
+
+function findThreat(n, def, world) {
+  const p = world.player;
+  let best = null, bestD = def.detect * world.sense;
+  if (p.active && relation(p.size, n.size) === 'prey') { const d = dist(n, p) - p.size * world.scale; if (d < bestD) { best = p; bestD = d; } }
+  for (const o of world.npcs) {
+    if (!o.alive || o === n || o.size <= n.size || !SPECIES[o.kind].diet.includes(n.kind)) continue;
+    const d = dist(n, o) + 45;                           // 다른 생물은 더 가까이 와야 달아난다
+    if (d < bestD) { best = o; bestD = d; }
+  }
+  return best;
+}
+function findPrey(n, def, world) {
+  let best = null, bestD = def.detect * world.sense;
+  for (const o of world.npcs) {
+    if (!o.alive || o.size >= n.size || !def.diet.includes(o.kind)) continue;
+    const d = dist(n, o);
+    if (d < bestD) { best = o; bestD = d; }
+  }
+  return best;
+}
+/** 성향마다 플레이어에게 덤비기 시작하는 조건. 덤볐으면 true */
+const PROVOKED = {
+  neutral: () => false, flee: () => false,
+  territory: (n, def, world, d) => dist(world.player, n.home) < AI.homeRadius && d < def.detect && (setMode(n, 'warn', AI.warnTime), true),
+  chase: (n, def, world, d) => d < def.detect && (setMode(n, 'warn', AI.noticeTime), true),
+  ambush: (n, def, world, d) => d < AI.lungeRange + radiusOf(n, world.scale) + world.player.size * world.scale && (setMode(n, 'warn', AI.warnTime), true),
+  pack(n, def, world, d) {
+    if (d >= def.detect) return false;
+    for (const o of world.npcs) if (o.kind === n.kind && !BUSY.has(o.mode) && o.size > world.player.size && o.mode !== 'chase' && dist(o, n) < AI.packReach) setMode(o, 'warn', AI.noticeTime);
+    return true;
+  },
+  ranged(n, def, world, d) {
+    if (d >= AI.shootRange) return false;
+    if (n.shootCd <= 0) setMode(n, 'warn', AI.warnTime); else setMode(n, 'kite', 0.4);
+    return true;
+  },
+};
+/** 벽 너머나 배 안에 숨은 플레이어는 보지 못한다. 코앞이면 들킨다 */
+const sees = (n, world, d) => d < 45 || (!isHiddenBy(world.map, n, world.player) && (hullAt(world.map.ship, world.player.x, world.player.y) !== 'in' || hullAt(world.map.ship, n.x, n.y) === 'in'));
+/** 0.13초마다 한 번 무엇을 할지 정한다 */
+function think(n, def, world) {
+  const p = world.player, mayAttack = p.active && p.size < n.size && relation(p.size, n.size) !== 'equal' && p.invincible <= 0, d = dist(p, n);
+  if (def.special && mayAttack && !n.dodge && sees(n, world, d) && startSpecial(n, def, d - radiusOf(n, world.scale))) return;
+  if (BUSY.has(n.mode)) return;
+  n.threat = findThreat(n, def, world);
+  if (n.threat) {
+    if (n.mode !== 'flee' && def.flicks && n.flickCd <= 0) { n.flick = 0.32; n.flickCd = 5; }
+    setMode(n, 'flee', 0.8);
+    return;
+  }
+  if (n.mode === 'chase') { if (n.modeT <= 0 || !mayAttack || d > def.detect * AI.giveUp || !sees(n, world, d)) setMode(n, 'rest', AI.huntRest); return; }
+  if (mayAttack && d < AI.shootRange * 1.5 && sees(n, world, d) && PROVOKED[def.ai](n, def, world, d / world.sense)) return;
+  if (n.mode === 'flee' && n.modeT > 0) return;
+  if (n.mode === 'hunt' && n.modeT > 0 && n.target?.alive) return;
+  if (n.hunger <= 0) {
+    n.target = findPrey(n, def, world);
+    if (n.target) { setMode(n, 'hunt', AI.chaseTime); return; }
+  }
+  setMode(n, 'wander');
+}
+function wanderGoal(n, def, world) {
+  if (n.goal && dist(n, n.goal) > 14 && n.goalT > 0) return n.goal;
+  const settled = def.ai === 'territory' || def.ai === 'ambush', reach = settled ? AI.homeRadius * 0.6 : 170, a = world.random() * TAU, d = reach * (0.3 + 0.7 * world.random());
+  let from = settled ? n.home : n;
+  if (def.ai === 'pack') {                               // 무리의 가운데 둘레에서 함께 다닌다
+    const mates = world.npcs.filter((o) => o.kind === n.kind);
+    from = { x: mates.reduce((s, o) => s + o.x, 0) / mates.length, y: mates.reduce((s, o) => s + o.y, 0) / mates.length };
+  }
+  const k = def.ai === 'pack' ? 0.6 : 1;
+  n.goalT = def.ai === 'ambush' ? 14 : 6;
+  const at = (turn) => ({ x: Math.max(50, Math.min(world.map.w - 50, from.x + Math.cos(a + turn) * d * k)), y: Math.max(50, Math.min(world.map.h - 50, from.y + Math.sin(a + turn) * d * k)) });
+  n.goal = [0, 1.6, -1.6, 3.1].map(at).find((g) => !world.map.hazards.some((h) => harms(def, h.kind) && dist(h, g) < h.r + 12)) ?? n.home;   // 다치는 땅으로는 가지 않는다
+  return n.goal;
+}
+function fleeAngle(n, world) {
+  let ax = n.x - n.threat.x, ay = n.y - n.threat.y;
+  const d = Math.hypot(ax, ay) || 1, m = 90, { w, h } = world.map;
+  ax /= d; ay /= d;                                      // 벽에 몰리면 옆으로 빠진다
+  if (n.x < m) ax += (m - n.x) / m * 1.4; if (n.x > w - m) ax -= (n.x - w + m) / m * 1.4;
+  if (n.y < m) ay += (m - n.y) / m * 1.4; if (n.y > h - m) ay -= (n.y - h + m) / m * 1.4;
+  return Math.atan2(ay, ax);
+}
+/** 지금 할 일에 맞는 방향과 빠르기 */
+function intent(n, def, world) {
+  const p = world.player, to = (o) => Math.atan2(o.y - n.y, o.x - n.x);
+  if (n.dodge && n.mode !== 'lunge' && n.mode !== 'dash') return [to(n.dodge), Math.max(def.fleeSpeed, def.attackSpeed)];   // 위험한 땅에서 벗어나는 것이 먼저다
+  switch (n.mode) {
+    case 'flee': if (n.threat) return [fleeAngle(n, world), def.fleeSpeed]; break;
+    case 'warn':                                         // 매복형은 예고 중간에 덮칠 방향을 굳힌다. 그 뒤 옆으로 비키면 빗나간다
+      if (def.ai !== 'ambush') return [to(p), 0];
+      if (n.modeT > AI.aimLock) n.lungeA = to(p);
+      return [n.lungeA, 0];
+    case 'charge': case 'chase': return [to(p), def.attackSpeed];
+    case 'lunge': return [n.lungeA, def.attackSpeed];
+    case 'cast': if (def.special !== 'rush' || n.modeT > SPECIALS.rush.lock) n.lungeA = to(p); return [n.lungeA, 0];
+    case 'dash': return [n.lungeA, def.pace * SPECIALS.rush.speed];
+    case 'volley': return [to(p), 0];
+    case 'rest': return [to(n.home), dist(n, n.home) > 20 ? def.speed * 0.6 : 0];
+    case 'kite': { const d = dist(p, n); return d < AI.shootKeep ? [to(p) + Math.PI, def.attackSpeed] : [to(p), d > AI.shootKeep * 1.3 ? def.speed : 0]; }
+    case 'hunt': if (n.target?.alive) return [to(n.target), Math.max(def.speed * 1.7, 44)]; break;
+    default:
+  }
+  const goal = wanderGoal(n, def, world);
+  return [to(goal), dist(n, goal) < 16 ? 0 : def.speed];
+}
+/** 예고가 끝나면 성향마다 다르게 덤빈다. 원거리형이 쏠 때는 fire 를 부른다 */
+function strike(n, def, world, fire) {
+  const p = world.player;
+  if (!p.active) { calmDown(n); return; }
+  if (def.ai === 'ambush') { setMode(n, 'lunge', AI.lungeTime); return; }
+  if (def.ai === 'ranged') { n.shootCd = AI.shootCooldown; fire(n); setMode(n, 'kite', 0.6); return; }
+  if (def.ai === 'chase' || def.ai === 'pack') { setMode(n, 'chase', AI.huntTime); return; }
+  setMode(n, 'charge', AI.chargeTime);
+}
+function updateMode(n, def, world, dt, fire, emit) {
+  n.modeT -= dt; n.goalT -= dt; n.hunger -= dt; n.flickCd -= dt; n.shootCd -= dt; n.flick = Math.max(0, n.flick - dt); n.slowT = Math.max(0, n.slowT - dt * (def.regen ? 2 : 1)); n.specialCd = Math.max(0, (n.specialCd ?? 0) - dt);
+  const p = world.player;
+  if (n.mode === 'warn' && n.modeT <= 0) strike(n, def, world, fire);
+  if (n.mode === 'cast' && n.modeT <= 0) { const next = release(n, def, radiusOf(n, world.scale), world, fire, emit); if (next) setMode(n, ...next); else calmDown(n); }
+  if ((n.mode === 'volley' && n.modeT <= 0 && !nextShot(n, fire)) || (n.mode === 'dash' && n.modeT <= 0)) calmDown(n);
+  if (n.mode === 'charge' && (n.modeT <= 0 || !p.active || p.size >= n.size || dist(p, n.home) > AI.homeRadius * AI.leash)) calmDown(n);
+  if (n.mode === 'lunge' && n.modeT <= 0) { n.home = { x: n.x, y: n.y }; calmDown(n); }
+  if (n.mode === 'rest' && n.modeT <= 0) setMode(n, 'wander');
+  const alert = n.mode === 'warn' || n.mode === 'charge' || n.mode === 'lunge' || n.mode === 'cast' || n.mode === 'dash' ? 1 : 0;
+  n.puff += (alert - n.puff) * Math.min(1, dt * 7);
+  n.snap += (alert - n.snap) * Math.min(1, dt * 9);
+}
+function slide(n, world, dt) {
+  n.x += n.pushX * dt; n.y += n.pushY * dt;
+  n.pushX *= Math.exp(-dt * 5); n.pushY *= Math.exp(-dt * 5);
+  return pushOut(world.map, n, radiusOf(n, world.scale));
+}
+/** fire(n): 한 발 쏜다, emit(종류, 내용): 화면과 소리에 알린다 */
+function stepNpc(n, world, dt, fire, emit) {
+  const def = SPECIES[n.kind], gait = gaitFor(def);
+  if (n.stunT > 0) { n.stunT = Math.max(0, n.stunT - dt * (def.regen ? 2 : 1)); n.v = 0; slide(n, world, dt); return; }
+  updateMode(n, def, world, dt, fire, emit);
+  n.thinkT -= dt;
+  if (n.thinkT <= 0) { n.thinkT += AI.thinkRate * (def.ai === 'ambush' ? 0.5 : 1); think(n, def, world); }
+  const [want, raw] = intent(n, def, world), speed = raw * Math.min(n.slowT > 0 ? n.slowK : 1, n.ground ?? 1);
+  let d = wrapAngle(want - n.a), sign = 1;
+  if (def.sideways && Math.abs(d) > Math.PI / 2) { sign = -1; d = wrapAngle(d + Math.PI); }   // 게는 돌지 않고 반대 옆으로 걷는다
+  const before = n.a;
+  if (speed > 0 || n.mode === 'warn' || n.mode === 'cast' || n.mode === 'volley') n.a = turnToward(n.a, n.a + d, def.turn * (QUICK.has(n.mode) ? 1.8 : 1) * dt);
+  const thrust = stepSwim(n, gait, Math.abs(n.v) / def.speed, (n.a - before) / dt, dt);
+  const goal = speed * thrust * sign * (0.35 + 0.65 * Math.max(0, Math.cos(d)));
+  n.v += (goal - n.v) * Math.min(1, dt * (n.mode === 'lunge' || n.mode === 'dash' ? 14 : n.slip ? 1.5 : 5));
+  n.effort = Math.min(1.4, Math.abs(n.v) / Math.max(1, def.speed) * 0.5 + 0.3);
+  const pulse = def.shape === 'cell' ? 0.4 + 0.6 * Math.max(0, Math.sin(world.t * 5 + n.seed * 9)) : 1;
+  let vx = Math.cos(n.a) * n.v * pulse, vy = Math.sin(n.a) * n.v * pulse;
+  if (n.flick > 0 && n.threat) { const a = Math.atan2(n.y - n.threat.y, n.x - n.threat.x); vx = Math.cos(a) * AI.flickSpeed; vy = Math.sin(a) * AI.flickSpeed; }
+  n.x += vx * dt; n.y += vy * dt;
+  if (slide(n, world, dt) && n.mode === 'wander') n.goalT = Math.min(n.goalT, 0.4);
+}
+
+return { radiusOf, canGrow, makeNpc, harms, calmDown, stepNpc };
+})();
+const { countOf, findSpot, populate, consume, respawn } = (() => {
+
+const SAFE_ENTRY = 130, SAFE_THREAT = 290;
+const PEACEFUL = new Set(['neutral', 'flee']);
+
+/** 좁은 땅에는 그만큼 덜 산다. 나보다 큰 것들은 더 엄하게 줄여 위험이 몰리지 않게 한다 */
+const countOf = (map, def) => Math.max(def.min, Math.round(def.count * ('AB'.includes(def.slot) ? map.room : map.bigRoom)));
+/** 장애물, 위험 지형, 입구와 출구, 플레이어 곁을 피한 자리. 못 찾으면 null */
+function findSpot(world, kind, first = false) {
+  const { map, random, player } = world, def = SPECIES[kind], r = def.size * world.scale * def.radius + 4, big = !PEACEFUL.has(def.ai);
+  for (let i = 0; i < 60; i++) {
+    const p = { x: 45 + random() * (map.w - 90), y: 45 + random() * (map.h - 90) };
+    if (!canReach(map.reach, p) || touchesWall(map, p, r) || (big && hullAt(map.ship, p.x, p.y))) continue;
+    if (map.solids.some((s) => dist(s, p) < s.r + r) || map.hazards.some((v) => dist(v, p) < v.r * 0.8 + r)) continue;
+    if (dist(p, map.entry) < (big ? SAFE_ENTRY + AI.homeRadius : first ? 70 : SAFE_ENTRY) || dist(p, map.exit) < (big ? 170 : 90)) continue;
+    if (!first && player.active && dist(p, player) < SAFE_THREAT) continue;
+    if (def.ai === 'territory' && world.npcs.some((n) => SPECIES[n.kind].ai === 'territory' && dist(n.home, p) < 190)) continue;
+    return p;
+  }
+  return null;
+}
+function add(world, kind, first) {
+  const at = findSpot(world, kind, first);
+  if (at) world.npcs.push(makeNpc(kind, at.x, at.y, world.random, world.nextId++));
+  return !!at;
+}
+function populate(world) {
+  for (const def of speciesIn(world.habitat, world.level)) for (let i = 0; i < countOf(world.map, def); i++) if (!add(world, def.id, true)) world.queue.push({ kind: def.id, at: 0 });
+}
+/** 죽은 생물은 종마다 정한 시간 뒤 다시 태어난다. 너무 적으면 절반만 기다린다. 이미 죽은 것이면 false */
+function consume(world, n) {
+  if (!n.alive) return false;
+  n.alive = false;
+  const def = SPECIES[n.kind], left = world.npcs.filter((o) => o.alive && o.kind === n.kind).length;
+  world.queue.push({ kind: n.kind, at: world.t + def.respawn * (left < def.min ? 0.5 : 1) });
+  return true;
+}
+function respawn(world) {
+  world.queue = world.queue.filter((q) => q.at > world.t || !add(world, q.kind, false));
+}
+
+return { countOf, findSpot, populate, consume, respawn };
 })();
 const { burstState, hazardAt, weatherNow, viewRadius, groundUnder, stepHazards } = (() => {
 
@@ -1037,27 +1136,65 @@ function groundUnder(world) {
     if (z.slippery) out.slippery = true;
     if (z.flow) { out.flowX += Math.cos(h.angle) * z.flow; out.flowY += Math.sin(h.angle) * z.flow; }
   }
+  if (p.chillT > 0) out.slow = Math.min(out.slow, HAZARDS.frost.slow);
   return out;
 }
-function stepBurst(world, h, z, dt, hit) {
-  if (burstState(h, world.t).state !== 'burst') return;
-  const p = world.player;
-  if (z.push) for (const n of world.npcs) {
-    const d = dist(n, h);
-    if (d < h.r + radiusOf(n, world.scale)) { n.pushX += (n.x - h.x) / (d || 1) * z.push * dt * 6; n.pushY += (n.y - h.y) / (d || 1) * z.push * dt * 6; }
-  }
-  if (p.active && dist(p, h) < h.r + playerRadius(p, world.scale) * 0.5 && hurtPlayer(p, world, z.damage, h)) hit(h.kind);
+const ATTACKING = new Set(['charge', 'chase', 'warn', 'cast']);
+/** 생물의 상처. 덤비던 것은 멈칫하고, 체력이 다하면 죽어 같은 종이 다시 태어난다 */
+function woundNpc(world, n, ratio, lost) {
+  n.hp = (n.hp ?? 1) - ratio; n.wound = 0.3;
+  if (ATTACKING.has(n.mode)) calmDown(n);
+  if (n.hp <= 0 && consume(world, n)) lost(n);
 }
-function stepPool(world, h, z, dt, hit) {
+/** 땅 가운데에서 바깥으로 벗어날 자리 */
+const away = (n, at, r) => { const d = dist(n, at) || 1; return { x: at.x + (n.x - at.x) / d * (r + 26), y: at.y + (n.y - at.y) / d * (r + 26), t: 1.2 }; };
+function stepBurst(world, h, z, dt, hit, lost) {
+  const { state } = burstState(h, world.t);
+  if (state === 'idle') return;
+  const p = world.player;
+  for (const n of world.npcs) {
+    const d = dist(n, h), def = SPECIES[n.kind];
+    if (!n.alive || d >= h.r + radiusOf(n, world.scale) || def.resist.includes(h.kind)) continue;
+    if (state === 'warn') { n.dodge ??= away(n, h, h.r); continue; }                  // 터질 기미가 보이면 비킨다
+    if (z.chill) { n.slowT = Math.max(n.slowT, z.chill); n.slowK = z.slow; }
+    if (z.damage && (n.poolT ?? 0) <= world.t) { n.poolT = world.t + z.burst + 0.5; woundNpc(world, n, z.damage, lost); }
+    if (z.push) { n.pushX += (n.x - h.x) / (d || 1) * z.push * dt * 6; n.pushY += (n.y - h.y) / (d || 1) * z.push * dt * 6; }
+  }
+  if (state !== 'burst' || !p.active || dist(p, h) >= h.r + playerRadius(p, world.scale) * 0.5) return;
+  if (z.chill) p.chillT = z.chill;
+  if (z.damage && hurtPlayer(p, world, z.damage, h)) hit(h.kind);
+}
+/** 웅덩이에 들어온 생물. 내성이 있거나 날아다니면 끄떡없다 */
+function poolNpc(world, n, h, z, at, lost) {
+  const def = SPECIES[n.kind];
+  if (def.flies || def.resist.includes(h.kind)) return;
+  if (z.slow) n.ground = Math.min(n.ground, z.slow);
+  if (z.slippery) n.slip = true;
+  if (!harms(def, h.kind)) return;
+  n.dodge ??= away(n, at, h.r);
+  if (z.poison) n.poisonT = POISON.time;
+  if (z.damage && (n.poolT ?? 0) <= world.t) { n.poolT = world.t + z.every; woundNpc(world, n, z.damage, lost); }
+}
+function stepPool(world, h, z, dt, hit, lost) {
   const p = world.player, at = hazardAt(h, world.t);
+  for (const n of world.npcs) if (n.alive && dist(n, at) < h.r) poolNpc(world, n, h, z, at, lost);
   if (z.flow) for (const n of world.npcs) if (dist(n, at) < h.r) { n.x += Math.cos(h.angle) * z.flow * 0.6 * dt; n.y += Math.sin(h.angle) * z.flow * 0.6 * dt; }
   if (!p.active || dist(p, at) > h.r) return;
   if (z.poison) p.poisonT = POISON.time;
   if (z.damage && (p.poolT[h.kind] ?? 0) <= world.t && hurtPlayer(p, world, z.damage)) { p.poolT = { ...p.poolT, [h.kind]: world.t + z.every }; hit(h.kind); }
 }
-/** hit(kind): 플레이어가 다쳤을 때 부른다 */
-function stepHazards(world, dt, hit) {
-  for (const h of world.map.hazards) { const z = HAZARDS[h.kind]; (z.type === 'burst' ? stepBurst : stepPool)(world, h, z, dt, hit); }
+/** 생물마다 지난 틱의 땅 효과를 지우고, 중독과 재생을 처리한다 */
+function tendNpc(world, n, dt, lost) {
+  const { regen } = SPECIES[n.kind];
+  n.ground = 1; n.slip = false; n.wound = Math.max(0, (n.wound ?? 0) - dt);
+  if (n.dodge) { n.dodge.t -= dt; if (n.dodge.t <= 0 || dist(n, n.dodge) < 8) n.dodge = null; }
+  if (n.poisonT > 0) { n.poisonT -= dt; n.hp = (n.hp ?? 1) - POISON.damage * dt; if (n.hp <= 0 && consume(world, n)) lost(n); }
+  if (regen && (n.hp ?? 1) < 1) n.hp = Math.min(1, n.hp + regen * dt);
+}
+/** hit(kind): 플레이어가 다쳤을 때, lost(n): 생물이 지형에 죽었을 때 부른다 */
+function stepHazards(world, dt, hit, lost = () => {}) {
+  for (const n of world.npcs) if (n.alive) tendNpc(world, n, dt, lost);
+  for (const h of world.map.hazards) { const z = HAZARDS[h.kind]; (z.type === 'burst' ? stepBurst : stepPool)(world, h, z, dt, hit, lost); }
   const p = world.player;
   if (!p.active || p.poisonT <= 0) { p.poisonTick = 0; return; }
   p.poisonT = Math.max(0, p.poisonT - dt); p.poisonTick += dt;
@@ -1075,7 +1212,7 @@ const isStrong = (p, key) => p.stage >= UPGRADE[key];
 const isPrey = (p, n) => relation(p.size, n.size) === 'prey';
 
 const near = (world, range) => world.npcs.filter((n) => n.alive && dist(n, world.player) < range);
-const freeze = (n, time) => { n.stunT = Math.max(n.stunT, time); if (n.mode === 'warn' || n.mode === 'charge' || n.mode === 'lunge' || n.mode === 'chase') { n.mode = 'rest'; n.modeT = time; } };
+const freeze = (n, time) => { n.stunT = Math.max(n.stunT, time); if (n.mode === 'warn' || n.mode === 'charge' || n.mode === 'lunge' || n.mode === 'chase' || n.mode === 'cast' || n.mode === 'dash' || n.mode === 'volley') { n.mode = 'rest'; n.modeT = time; } };
 const slow = (n, time, k) => { n.slowT = Math.max(n.slowT, time); n.slowK = k; };
 
 /** 동작마다 하는 일. eat(n) 은 정상 포식으로 처리한다 */
@@ -1211,9 +1348,9 @@ function stepWorld(world, input, dt) {
     if (world.mode !== 'play') return;
     stepPlayer(p, world, input.aim, groundUnder(world), dt);
   }
-  for (const n of world.npcs) stepNpc(n, world, dt, (o) => fire(world, o));
+  for (const n of world.npcs) stepNpc(n, world, dt, (o) => fire(world, o), (type, data) => emit(world, type, { ...data, color: data.color ?? SPECIES[n.kind].color }));
   stepSkills(world, dt); npcMeals(world); stepShots(world, dt);
-  stepHazards(world, dt, (kind) => emit(world, 'hit', { x: p.x, y: p.y, color: HAZARDS[kind]?.color }));
+  stepHazards(world, dt, (kind) => emit(world, 'hit', { x: p.x, y: p.y, color: HAZARDS[kind]?.color }), (n) => emit(world, 'bite', { x: n.x, y: n.y, color: SPECIES[n.kind].color }));
   if (p.active) playerContacts(world);
   world.npcs = world.npcs.filter((n) => n.alive);
   respawn(world);
@@ -1917,6 +2054,7 @@ function makeEffects() {
     bite(e) { spray(6, e.x, e.y, [e.color], 45, 0.4, 1); },
     hit(e) { spray(14, e.x, e.y, ['#ff5a5a', e.color ?? '#ffd0c0'], 95, 0.4); },
     shoot(e) { spray(6, e.x, e.y, [e.color, '#ffffff'], 50, 0.3); },
+    slam(e) { spray(26, e.x, e.y, [e.color, '#ffffff'], 150, 0.5, 3); rings = [...rings, { x: e.x, y: e.y, r: e.range, t: 0, life: 0.35, color: '#ffffff' }]; },
     evolved(e) { spray(60, e.x, e.y, ['#8fe9f2', '#6d7bff', '#ffffff'], 170, 0.9, 3); },
     skill(e) { const c = ACT_COLOR[e.act]; spray(18, e.x, e.y, [c, '#ffffff'], 90, 0.5); if (e.range) rings = [...rings, { x: e.x, y: e.y, r: e.range, t: 0, life: 0.45, color: c }]; },
   };
@@ -1973,6 +2111,26 @@ function drawFlow(g, view, h, z, clock) {
   }
   g.globalAlpha = 1;
 }
+/** 특수 공격 예고: 내려칠 둘레는 차오르는 원, 내달릴 길은 앞으로 번지는 줄 */
+function drawCast(g, view, world, n, clock) {
+  const def = SPECIES[n.kind], s = SPECIALS[def.special], k = 1 - Math.max(0, n.modeT) / s.warn, blink = Math.sin(clock * 26) > 0;
+  if (def.special === 'slam') {
+    const reach = slamReach(radiusOf(n, world.scale));
+    g.globalAlpha = 0.16 + 0.14 * k; g.fillStyle = '#ff5a4a';
+    const full = Math.round(reach * k / 4) * 4;
+    for (let y = -full; y < full; y += 4) { const w = Math.sqrt(full * full - (y + 2) * (y + 2)); g.fillRect(view.sx(n.x - w), view.sy(n.y + y), Math.round(w * 2 * view.z), 4 * view.z); }
+    g.globalAlpha = blink ? 1 : 0.6; dotRing(g, view, n.x, n.y, reach, '#ff7a6a', 3);
+  }
+  if (def.special === 'rush') {
+    const c = Math.cos(n.lungeA), q = Math.sin(n.lungeA), half = radiusOf(n, world.scale), far = half + s.length;
+    for (let d = half; d < far; d += 7) for (const side of [-half, 0, half]) {
+      if (side === 0 && (d / 7 | 0) % 2) continue;
+      g.globalAlpha = (d - half) / s.length < k ? 0.95 : 0.35; g.fillStyle = side === 0 ? '#ffffff' : '#ff7a6a';
+      g.fillRect(view.sx(n.x + c * d - q * side), view.sy(n.y + q * d + c * side), view.z * 3, view.z * 3);
+    }
+  }
+  g.globalAlpha = 1;
+}
 function spotlight(g, x, y, r, inner, outer) {
   const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, inner); f.addColorStop(1, outer);
   g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2);
@@ -1993,9 +2151,14 @@ function makeTerrain() {
         if (z.type === 'burst') drawBurst(g, view, h, z, world.t, clock, effects);
         if (z.flow) drawFlow(g, view, h, z, clock);
       }
+      for (const n of world.npcs) if (n.mode === 'cast') drawCast(g, view, world, n, clock);
     },
     over(g, view, world, clock) {
       for (const h of world.map.hazards) if (HAZARDS[h.kind].drift) { const at = hazardAt(h, world.t); drawCloud(g, view, at.x, at.y, h.r, HAZARDS[h.kind].color, clock); }
+      for (const n of world.npcs) if (SPECIES[n.kind].regen && ((n.hp ?? 1) < 1 || n.stunT > 0 || n.slowT > 0)) for (let i = 0; i < 5; i++) {   // 아무는 생물에게서 오르는 풀빛 알갱이
+        const p = (clock * 0.9 + i / 5 + n.seed) % 1; g.globalAlpha = 1 - p; g.fillStyle = '#8dff7a'; g.fillRect(view.sx(n.x + Math.sin(i * 2.6 + n.seed * 9) * 9), view.sy(n.y + 5 - p * 22), view.z * 2, view.z * 2);
+      }
+      g.globalAlpha = 1;
       for (const c of world.clouds) drawCloud(g, view, c.x, c.y, c.r, '#a8e84a', clock);
       for (const s of world.shots) for (const [n, color] of [[9, '#08131f'], [6, s.color], [3, '#ffffff']]) g.fillRect(...((g.fillStyle = color), [view.sx(s.x) - n * view.z / 2, view.sy(s.y) - n * view.z / 2, n * view.z, n * view.z]));
       const p = world.player;
@@ -2125,7 +2288,7 @@ function makeRenderer(canvas, art) {
       return;
     }
     if (p.invincible > 0 && p.hurt <= 0 && Math.floor(p.invincible * 14) % 2 === 0) return;
-    actor(now, p, p.size * k0 * bite, a, t, { white: p.hurt > 0 ? 0.6 : 0 });
+    actor(now, p, p.size * k0 * bite, a, t, { white: p.hurt > 0 ? 0.6 : p.chillT > 0 ? 0.22 : 0 });
   }
   /** 화면 밖 출구 쪽을 가장자리 화살표로 알린다 */
   function drawExitArrow(world, t) {
@@ -2180,7 +2343,7 @@ function makeRenderer(canvas, art) {
     const seen = world.npcs.filter((n) => n.x > cam.x - 50 && n.y > cam.y - 50 && n.x < cam.x + cam.w + 50 && n.y < cam.y + cam.h + 50).sort((p, q) => p.size - q.size);
     for (const n of seen) {
       const def = SPECIES[n.kind], frozen = n.stunT > 0;
-      actor(def, n, n.size * world.scale, def.sideways ? n.a : n.a + Math.PI / 2, frozen ? n.seed : t, { ring: world.mode === 'menu' ? null : rings[relation(world.player.size, n.size)], white: frozen ? 0.45 : n.mode === 'warn' ? 0.35 * (Math.sin(t * 40) > 0 ? 1 : 0) : 0 });
+      actor(def, n, n.size * world.scale, def.sideways ? n.a : n.a + Math.PI / 2, frozen ? n.seed : t, { ring: world.mode === 'menu' ? null : rings[relation(world.player.size, n.size)], white: frozen ? 0.45 : n.wound > 0 ? 0.6 : n.mode === 'warn' || n.mode === 'cast' || n.mode === 'volley' ? 0.35 * (Math.sin(t * 40) > 0 ? 1 : 0) : 0 });
     }
     drawRoof(world, dt);
     if (world.habitat === 'sea') { g.fillStyle = 'rgba(20,80,130,0.14)'; g.fillRect(0, 0, canvas.width, canvas.height); }
@@ -2327,7 +2490,7 @@ return { makeScreens };
 const { makeSound } = (() => {
 // 효과음. 음원 파일 없이 그때그때 만들어 낸다
 const NOTES = {
-  eat: [[420, 660, 0.09, 'square', 0.18]], hit: [[210, 70, 0.22, 'sawtooth', 0.35]], shoot: [[700, 300, 0.12, 'triangle', 0.14]], skill: [[260, 720, 0.24, 'triangle', 0.35]],
+  eat: [[420, 660, 0.09, 'square', 0.18]], hit: [[210, 70, 0.22, 'sawtooth', 0.35]], slam: [[130, 42, 0.32, 'sawtooth', 0.3]], shoot: [[700, 300, 0.12, 'triangle', 0.14]], skill: [[260, 720, 0.24, 'triangle', 0.35]],
   evolve: [[220, 440, 0.5, 'triangle', 0.3], [330, 880, 0.9, 'triangle', 0.3, 0.45]], evolved: [[660, 990, 0.35, 'square', 0.2]], exit: [[520, 180, 0.6, 'sine', 0.4]], dead: [[300, 60, 0.9, 'sawtooth', 0.3]],
   clear: [[523, 523, 0.18, 'square', 0.2], [659, 659, 0.18, 'square', 0.2, 0.18], [784, 784, 0.18, 'square', 0.2, 0.36], [1047, 1047, 0.6, 'square', 0.22, 0.54]],
 };
